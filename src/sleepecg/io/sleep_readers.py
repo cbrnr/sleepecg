@@ -794,6 +794,7 @@ def read_shhs(
             if not heartbeats_file.is_file():
                 print(f"Skipping {record_id} due to missing cached heartbeats.")
                 continue
+            heartbeat_times = np.load(heartbeats_file)
         elif heartbeats_source == "ecg":
             edf_filename = EDF_DIRNAME + f"/{record_id}.edf"
             edf_filepath = db_dir / edf_filename

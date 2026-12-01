@@ -334,6 +334,23 @@ def test_read_shhs(tmp_path):
         assert set(rec.sleep_stages) - valid_stages == set()
 
 
+def test_read_shhs_cached(tmp_path):
+    """Load cached heartbeats in read_shhs when heartbeats_source='cached'."""
+    durations = [0.1]
+    _create_dummy_shhs(data_dir=tmp_path, durations=durations)
+    ecg_records = list(
+        read_shhs(data_dir=tmp_path, heartbeats_source="ecg", offline=True)
+    )
+    cached_records = list(
+        read_shhs(data_dir=tmp_path, heartbeats_source="cached", offline=True)
+    )
+
+    assert len(cached_records) == len(ecg_records) == 2
+    for expected, actual in zip(ecg_records, cached_records):
+        assert actual.id == expected.id
+        np.testing.assert_array_equal(actual.heartbeat_times, expected.heartbeat_times)
+
+
 def test_read_slpdb():
     """Basic test for read_slpdb."""
     pytest.importorskip("wfdb")
