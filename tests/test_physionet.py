@@ -4,10 +4,11 @@
 
 """Tests for the PhysioNet I/O helpers."""
 
+import io
 from hashlib import sha256
-from unittest.mock import Mock
 
 import pytest
+import requests
 
 from sleepecg import list_physionet_records, set_config
 from sleepecg.io.physionet import _list_physionet
@@ -38,9 +39,14 @@ def test_list_physionet_records(
         f"{root}/SHA256SUMS.txt": f"{sha256(records).hexdigest()}  RECORDS\n".encode(),
         f"{root}/RECORDS": records,
     }
-    monkeypatch.setattr(
-        "sleepecg.io.utils._get", lambda url: Mock(content=files.pop(url))
-    )
+
+    def get(url, **kwargs):
+        response = requests.Response()
+        response.status_code = 200
+        response.raw = io.BytesIO(files.pop(url))
+        return response
+
+    monkeypatch.setattr("sleepecg.io.utils._get", get)
     set_config(data_dir=str(tmp_path))
     assert list_physionet_records(dataset) == expected
     set_config(data_dir=str(tmp_path / "other"))
