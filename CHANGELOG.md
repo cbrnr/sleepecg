@@ -7,6 +7,7 @@
 - `rri_similarity` requires the keyword argument `fs` and returns the RMSE in seconds ([#366](https://github.com/cbrnr/sleepecg/pull/366) by [Clemens Brunner](https://github.com/cbrnr))
 - `detect_heartbeats` raises a `ValueError` for sampling frequencies of 60 Hz or lower and for non-finite ECG values ([#368](https://github.com/cbrnr/sleepecg/pull/368) by [Clemens Brunner](https://github.com/cbrnr))
 - `extract_features` raises a `ValueError` for unsorted heartbeat times ([#372](https://github.com/cbrnr/sleepecg/pull/372) by [Clemens Brunner](https://github.com/cbrnr))
+- Speed up splitting heartbeats into windows for time domain features ([#379](https://github.com/cbrnr/sleepecg/pull/379) by [Clemens Brunner](https://github.com/cbrnr))
 
 ### Fixed
 - Fix `pNN50` and `pNN20` being too low when windows contain different numbers of RR intervals ([#347](https://github.com/cbrnr/sleepecg/issues/347) by [Clemens Brunner](https://github.com/cbrnr))

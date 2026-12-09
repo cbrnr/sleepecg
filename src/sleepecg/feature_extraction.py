@@ -106,20 +106,20 @@ def _split_into_windows(
     """Split (irregularly sampled) data into windows of equal temporal length.
 
     Make sure `data_times`, `window_times`, `lookback` and `lookforward` use the same
-    units.
+    units. `data_times` must be sorted in ascending order.
 
     Parameters
     ----------
     data : np.ndarray
         The data to split.
     data_times : np.ndarray
-        Sampling times of `data`.
+        Sampling times of `data` (sorted in ascending order).
     window_times : np.ndarray
         Times at which windows should be created.
     lookback : int
         Backward extension of the window (i.e. "to the left").
     lookforward : int
-        Forward extension of the window (i.e. "to the left").
+        Forward extension of the window (i.e. "to the right").
 
     Returns
     -------
@@ -127,14 +127,9 @@ def _split_into_windows(
         A list containing each window as an array. Note that each window may contain a
         different number of elements in case the data is sampled irregularly.
     """
-    window_start_times = window_times - lookback
-    window_end_times = window_times + lookforward
-
-    windows = []
-    for start, end in zip(window_start_times, window_end_times):
-        windows.append(data[(start <= data_times) & (data_times < end)])
-
-    return windows
+    starts = np.searchsorted(data_times, window_times - lookback, side="left")
+    ends = np.searchsorted(data_times, window_times + lookforward, side="left")
+    return [data[start:end] for start, end in zip(starts, ends)]
 
 
 def _nanpsd(
