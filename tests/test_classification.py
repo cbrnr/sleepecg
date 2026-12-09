@@ -4,29 +4,29 @@
 
 """Tests for functions related to classifier training and evaluation."""
 
-import os
+import datetime
+from zipfile import ZipFile
 
 import numpy as np
 import pytest
+import yaml
 
-import sleepecg.classification
 from sleepecg.classification import (
     _cohen_kappa,
     _confusion_matrix,
     _merge_sleep_stages,
     _pad_sequences,
     _predicted_stages,
-    _to_categorical,
     evaluate,
     load_classifier,
-    prepare_data_keras,
+    prepare_data,
     save_classifier,
+    stage,
 )
+from sleepecg.io.sleep_readers import SleepRecord, SubjectData
 
-# must be set before the first `import keras`, since Keras otherwise defaults to (and
-# tries to import) the tensorflow backend
-os.environ.setdefault("KERAS_BACKEND", "torch")
-keras = pytest.importorskip("keras")
+torch = pytest.importorskip("torch")
+from sleepecg.models import GRUClassifier
 
 
 @pytest.mark.parametrize(
@@ -57,38 +57,26 @@ def test_pad_sequences_2d():
     assert np.array_equal(padded, [[[1, 2], [3, 4]], [[-1, -1], [5, 6]]])
 
 
-def test_to_categorical():
-    """One-hot encoding infers the number of classes from the maximum label."""
-    onehot = _to_categorical(np.array([[0, 2], [1, 0]]))
-    assert onehot.shape == (2, 2, 3)
-    assert np.array_equal(onehot, [[[1, 0, 0], [0, 0, 1]], [[0, 1, 0], [1, 0, 0]]])
-
-
-def test_to_categorical_num_classes():
-    """An explicit number of classes adds columns for labels that don't occur."""
-    onehot = _to_categorical(np.array([0, 1]), num_classes=4)
-    assert np.array_equal(onehot, [[1, 0, 0, 0], [0, 1, 0, 0]])
-
-
-def test_prepare_data_keras():
-    """Pad, mask, one-hot encode, and compute sample weights for training data."""
+def test_prepare_data():
+    """Pad, mask, and compute sample weights for training data."""
     features = [
         np.array([[1.0, 2.0], [3.0, 4.0], [np.nan, 6.0]]),
         np.array([[7.0, 8.0]]),
     ]
     stages = [np.array([5, 2, 3]), np.array([4])]  # WAKE, N2, N1 | REM
 
-    features_padded, stages_onehot, sample_weight = prepare_data_keras(
+    features_padded, stages_padded, sample_weight = prepare_data(
         features, stages, "wake-rem-nrem", mask_value=-1
     )
 
     assert features_padded.shape == (2, 3, 2)
-    assert stages_onehot.shape == (2, 3, 4)  # UNDEFINED, NREM, REM, WAKE
+    assert features_padded.dtype == np.float32
     assert sample_weight.shape == (2, 3)
 
-    # short record is pre-padded with mask_value on both features and stages
+    # short record is pre-padded with mask_value on features and UNDEFINED on stages;
+    # stages are merged to UNDEFINED, NREM, REM, WAKE
     assert np.array_equal(features_padded[1, :2], [[-1, -1], [-1, -1]])
-    assert stages_onehot[1, 0, 0] == 1  # UNDEFINED one-hot
+    assert np.array_equal(stages_padded, [[3, 1, 1], [0, 0, 2]])
 
     # non-finite feature values are also replaced with mask_value
     assert np.array_equal(features_padded[0, 2], [-1, 6.0])
@@ -98,13 +86,10 @@ def test_prepare_data_keras():
     assert np.allclose(sample_weight, [[4 / 3, 2 / 3, 2 / 3], [0, 0, 4 / 3]])
 
 
-def test_prepare_data_keras_missing_class():
-    """The one-hot width depends on the stages mode, not on the classes present."""
+def test_prepare_data_missing_class():
+    """Classes without samples don't produce invalid sample weights."""
     stages = [np.array([5, 2, 2])]  # WAKE, N2, N2 (no REM)
-    _, stages_onehot, sample_weight = prepare_data_keras(
-        [np.zeros((3, 2))], stages, "wake-rem-nrem"
-    )
-    assert stages_onehot.shape == (1, 3, 4)
+    _, _, sample_weight = prepare_data([np.zeros((3, 2))], stages, "wake-rem-nrem")
     assert np.all(np.isfinite(sample_weight))
     assert np.allclose(sample_weight, [[1, 0.5, 0.5]])
 
@@ -166,7 +151,7 @@ def test_evaluate_predicted_undefined(capsys):
 
 def test_evaluate_probabilities(capsys):
     """Class probabilities are converted to the most probable defined stage."""
-    stages_true = _to_categorical(np.array([[1, 2]]), 3)
+    stages_true = np.array([[[0, 1, 0], [0, 0, 1]]])
     stages_pred = np.array([[[0.9, 0.08, 0.02], [0.1, 0.2, 0.7]]])
     confmat, _ = evaluate(stages_true, stages_pred, "wake-sleep")
     assert np.array_equal(confmat, [[0, 0, 0], [0, 1, 0], [0, 0, 1]])
@@ -188,7 +173,9 @@ def test_load_bundled_classifier(name):
     """Bundled classifiers load and expose the metadata stored in `info.yml`."""
     clf = load_classifier(name, "SleepECG")
 
-    assert clf.model_type == "keras"
+    assert clf.model_type == "torch"
+    assert isinstance(clf.model, GRUClassifier)
+    assert not clf.model.training
     assert clf.mask_value == -1
     assert clf.stages_mode in {"wake-sleep", "wake-rem-nrem"}
     assert "feature_selection" in clf.feature_extraction_params
@@ -224,43 +211,111 @@ def test_load_bundled_classifier(name):
         ),
     ],
 )
-@pytest.mark.filterwarnings(
-    "ignore:__array__ implementation doesn't accept a copy keyword:DeprecationWarning"
-)
 def test_bundled_classifier_predictions(name, reference):
-    """Predictions on a fixed-seed input should match values captured pre-migration.
-
-    This guards against a Keras/backend upgrade silently changing the numerical
-    behavior of the bundled, pretrained models. Tolerance is loose since torch-backend
-    GRU results can differ slightly (~1e-4) across platforms and Keras versions.
-    """
+    """Predictions on a fixed-seed input match the original Keras models."""
     clf = load_classifier(name, "SleepECG")
     rng = np.random.default_rng(0)
     x = rng.standard_normal((1, 50, 36)).astype("float32")
 
-    pred = clf.model.predict(x, verbose=0)
+    pred = clf.model.predict(x)
 
-    assert np.allclose(pred[0, :3], reference, atol=1e-3)
+    assert np.allclose(pred[0, :3], reference, atol=1e-5)
 
 
-@pytest.mark.filterwarnings(
-    "ignore:__array__ implementation doesn't accept a copy keyword:DeprecationWarning"
-)
-def test_save_and_load_classifier_roundtrip(tmp_path):
-    """A saved Keras model can be loaded back with all metadata intact."""
-    model = keras.Sequential(
-        [keras.layers.Input((None, 3)), keras.layers.Dense(2, activation="softmax")]
-    )
-    model.compile(optimizer="rmsprop", loss="categorical_crossentropy")
-    # fit once so the optimizer's variables are fully built before saving, matching how
-    # real classifiers (trained via model.fit()) are saved
+@pytest.mark.filterwarnings("ignore:HR analysis window too short:RuntimeWarning")
+def test_stage():
+    """Staging a record with a bundled classifier returns one stage per epoch."""
     rng = np.random.default_rng(0)
-    model.fit(
-        rng.standard_normal((2, 5, 3)).astype("float32"),
-        _to_categorical(np.array([[0, 1, 0, 1, 0], [1, 0, 1, 0, 1]])),
-        verbose=0,
+    record = SleepRecord(
+        sleep_stage_duration=30,
+        recording_start_time=datetime.time(23, 0),
+        heartbeat_times=np.cumsum(rng.uniform(0.8, 1.2, 3600)),
+        subject_data=SubjectData(gender=1, age=50),
     )
+    clf = load_classifier("ws-gru-mesa", "SleepECG")
 
+    proba = stage(clf, record, return_mode="prob")
+    stages = stage(clf, record)
+
+    assert proba.shape == (len(stages), 3)
+    assert np.allclose(proba.sum(1), 1)
+    assert np.array_equal(stages, _predicted_stages(proba))
+    assert set(stage(clf, record, return_mode="str")) <= {"SLEEP", "WAKE"}
+
+
+def _random_model(n_features=3, stages_mode="wake-sleep", mask_value=-1):
+    torch.manual_seed(0)
+    model = GRUClassifier(n_features, stages_mode, mask_value=mask_value)
+    # non-trivial batch normalization statistics
+    model.batch_norm.running_mean.uniform_(-1, 1)
+    model.batch_norm.running_var.uniform_(0.5, 2)
+    return model.eval()
+
+
+def test_gru_classifier_masked_steps_are_skipped():
+    """Masked steps don't affect other steps, regardless of their position."""
+    model = _random_model()
+    x = np.random.default_rng(0).standard_normal((1, 20, 3)).astype("float32")
+    masked = (np.arange(20) < 4) | np.isin(np.arange(20), [9, 10, 19])
+    x_masked = x.copy()
+    x_masked[0, masked] = -1
+
+    pred = model.predict(x_masked)[0]
+    pred_unmasked = model.predict(x[:, ~masked])[0]
+
+    assert np.allclose(pred[~masked], pred_unmasked, atol=1e-6)
+    # masked steps get the output layer's bias as logits
+    bias_proba = torch.softmax(model.output.bias, -1).detach().numpy()
+    assert np.allclose(pred[masked], bias_proba, atol=1e-6)
+
+
+def test_gru_classifier_batch_matches_single():
+    """Records of different lengths in a batch give the same results as alone."""
+    model = _random_model()
+    rng = np.random.default_rng(1)
+    long = rng.standard_normal((30, 3)).astype("float32")
+    short = rng.standard_normal((12, 3)).astype("float32")
+    batch = _pad_sequences([long, short], value=-1)
+
+    pred = model.predict(batch)
+
+    assert np.allclose(pred[0], model.predict(long[None])[0], atol=1e-6)
+    assert np.allclose(pred[1, -12:], model.predict(short[None])[0], atol=1e-6)
+
+
+def test_gru_classifier_fully_masked_record():
+    """A record without unmasked steps in a batch doesn't break prediction."""
+    model = _random_model()
+    x = np.random.default_rng(0).standard_normal((2, 5, 3)).astype("float32")
+    x[1] = -1
+    pred = model.predict(x)
+    assert pred.shape == (2, 5, 3)
+    assert np.all(np.isfinite(pred))
+
+
+def test_gru_classifier_fit():
+    """Training reduces the loss and leaves the model in evaluation mode."""
+    torch.manual_seed(0)
+    rng = np.random.default_rng(0)
+    stages = [rng.integers(1, 6, 40) for _ in range(8)]
+    # features that are informative of the (merged) stage
+    features = [
+        np.column_stack([s == 5, s == 4, rng.standard_normal(len(s))]).astype(float)
+        for s in stages
+    ]
+    x, y, sample_weight = prepare_data(features, stages, "wake-rem-nrem")
+    model = GRUClassifier(n_features=3, stages_mode="wake-rem-nrem")
+
+    losses = model.fit(x, y, sample_weight, epochs=20, batch_size=4, verbose=False)
+
+    assert len(losses) == 20
+    assert losses[-1] < losses[0]
+    assert not model.training
+
+
+def test_save_and_load_classifier_roundtrip(tmp_path):
+    """A saved model can be loaded back with all weights and metadata intact."""
+    model = _random_model(mask_value=-2)
     feature_extraction_params = {
         "feature_selection": ["hrv-time"],
         "lookback": 0,
@@ -270,44 +325,33 @@ def test_save_and_load_classifier_roundtrip(tmp_path):
     save_classifier(
         name="test-clf",
         model=model,
-        stages_mode="wake-sleep",
         feature_extraction_params=feature_extraction_params,
-        mask_value=-1,
         classifiers_dir=tmp_path,
     )
     assert (tmp_path / "test-clf.zip").exists()
 
     clf = load_classifier("test-clf", classifiers_dir=tmp_path)
 
-    assert clf.model_type == "keras"
-    assert clf.mask_value == -1
+    assert clf.model_type == "torch"
+    assert clf.mask_value == -2
     assert clf.stages_mode == "wake-sleep"
     assert clf.feature_extraction_params == feature_extraction_params
     assert clf.source_file == tmp_path / "test-clf.zip"
+    assert clf.model.hparams == model.hparams
 
     x = np.random.default_rng(0).standard_normal((1, 5, 3)).astype("float32")
-    assert clf.model.predict(x, verbose=0).shape == (1, 5, 2)
+    assert np.array_equal(clf.model.predict(x), model.predict(x))
 
 
-@pytest.mark.parametrize("log_level", [None, "1"])
-def test_load_classifier_restores_tf_log_level(monkeypatch, log_level):
-    """Only `TF_CPP_MIN_LOG_LEVEL` is restored; other variables are left alone."""
-    if log_level is None:
-        monkeypatch.delenv("TF_CPP_MIN_LOG_LEVEL", raising=False)
-    else:
-        monkeypatch.setenv("TF_CPP_MIN_LOG_LEVEL", log_level)
-    monkeypatch.delenv("SLEEPECG_TEST_VARIABLE", raising=False)
+def test_save_classifier_unsupported_model(tmp_path):
+    """Only GRUClassifier models can be saved."""
+    with pytest.raises(TypeError, match="not supported"):
+        save_classifier("test-clf", object(), {}, tmp_path)
 
-    import_keras = sleepecg.classification._import_keras
 
-    def _import_keras_and_set_variable():
-        os.environ["SLEEPECG_TEST_VARIABLE"] = "1"  # simulate a concurrent change
-        return import_keras()
-
-    monkeypatch.setattr(
-        sleepecg.classification, "_import_keras", _import_keras_and_set_variable
-    )
-    load_classifier("ws-gru-mesa", "SleepECG", silence_tf_messages=True)
-
-    assert os.environ.get("TF_CPP_MIN_LOG_LEVEL") == log_level
-    assert os.environ["SLEEPECG_TEST_VARIABLE"] == "1"
+def test_load_keras_classifier(tmp_path):
+    """Classifiers saved with Keras raise an informative error."""
+    with ZipFile(tmp_path / "old.zip", "w") as zip_file:
+        zip_file.writestr("info.yml", yaml.dump({"model_type": "keras"}))
+    with pytest.raises(ValueError, match="Keras model, which is no longer supported"):
+        load_classifier("old", tmp_path)

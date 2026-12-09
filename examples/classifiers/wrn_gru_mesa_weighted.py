@@ -1,22 +1,19 @@
-import os
 import warnings
 
-os.environ.setdefault("KERAS_BACKEND", "torch")
-
-from keras import layers, models
 from tqdm import tqdm
 
 from sleepecg import (
     evaluate,
     extract_features,
     load_classifier,
-    prepare_data_keras,
+    prepare_data,
     print_class_balance,
     read_mesa,
     read_shhs,
     save_classifier,
     set_nsrr_token,
 )
+from sleepecg.models import GRUClassifier
 
 set_nsrr_token("your-token-here")
 
@@ -53,10 +50,10 @@ if TRAIN:
         n_jobs=-1,
     )
 
-    print("‣‣ Preparing data for Keras...")
+    print("‣‣ Preparing data...")
     stages_mode = "wake-rem-nrem"
 
-    features_train_pad, stages_train_pad, sample_weight = prepare_data_keras(
+    features_train_pad, stages_train_pad, sample_weight = prepare_data(
         features_train,
         stages_train,
         stages_mode,
@@ -64,42 +61,17 @@ if TRAIN:
     print_class_balance(stages_train_pad, stages_mode)
 
     print("‣‣ Defining model...")
-    model = models.Sequential(
-        [
-            layers.Input((None, features_train_pad.shape[2])),
-            layers.Masking(-1),
-            layers.BatchNormalization(),
-            layers.Dense(64),
-            layers.ReLU(),
-            layers.Bidirectional(layers.GRU(8, return_sequences=True)),
-            layers.Bidirectional(layers.GRU(8, return_sequences=True)),
-            layers.Dense(stages_train_pad.shape[-1], activation="softmax"),
-        ]
-    )
-
-    model.compile(
-        optimizer="rmsprop",
-        loss="categorical_crossentropy",
-        metrics=["accuracy"],
-    )
-    model.build()
-    model.summary()
+    model = GRUClassifier(features_train_pad.shape[2], stages_mode)
+    print(model)
 
     print("‣‣ Training model...")
-    model.fit(
-        features_train_pad,
-        stages_train_pad,
-        epochs=25,
-        sample_weight=sample_weight,
-    )
+    model.fit(features_train_pad, stages_train_pad, sample_weight, epochs=25)
 
     print("‣‣ Saving classifier...")
     save_classifier(
         name="wrn-gru-mesa-weighted",
         model=model,
-        stages_mode=stages_mode,
         feature_extraction_params=feature_extraction_params,
-        mask_value=-1,
         classifiers_dir="./classifiers",
     )
 
@@ -117,7 +89,7 @@ features_test, stages_test, feature_ids = extract_features(
 )
 
 print("‣‣ Evaluating classifier...")
-features_test_pad, stages_test_pad, _ = prepare_data_keras(
+features_test_pad, stages_test_pad, _ = prepare_data(
     features_test,
     stages_test,
     clf.stages_mode,

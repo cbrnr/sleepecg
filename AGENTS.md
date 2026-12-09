@@ -23,7 +23,8 @@ CI (`.github/workflows/cibuildwheel.yml`) runs `ruff check`, `ruff format --chec
 
 - `src/sleepecg/`: the package (src layout). `__init__.py` imports public names explicitly and re-exports `sleepecg.io` via `*`; `__all__` is never set.
     - `heartbeats.py`: `detect_heartbeats` and detector evaluation. The detector has three interchangeable backends (`c`, `numba`, `python`); the C one lives in `_heartbeat_detection.c` (typed by `_heartbeat_detection.pyi`) and numba is optional. Keep the backends' results consistent when changing the algorithm.
-    - `feature_extraction.py`, `classification.py`: RRI preprocessing, features, Keras (Torch backend) classifiers, bundled pretrained models in `classifiers/*.zip`.
+    - `feature_extraction.py`, `classification.py`: RRI preprocessing, features, classifier training/evaluation, bundled pretrained models in `classifiers/*.zip`.
+    - `models.py`: PyTorch `GRUClassifier`; imports torch at module level, so it is only imported lazily (not re-exported in `__init__.py`).
     - `io/`: dataset downloaders/readers (NSRR, PhysioNet, GUDB, CAP Sleep DB, ECG/sleep readers).
     - `config.py` + `config.yml`: user config in `~/.sleepecg` (data dir, classifiers dir, NSRR token).
     - `plot.py`, `utils.py`, `data/ecg.npz` (toy ECG).
@@ -47,7 +48,7 @@ CI (`.github/workflows/cibuildwheel.yml`) runs `ruff check`, `ruff format --chec
     ```
 - Ruff with `D` (numpydoc convention), `C4`, `PERF`, `W`, `E501`. Docstring/comment line length max 88 (see `pyproject.toml`).
 - Docstrings: numpydoc. Multi-type params use pipes (`x : int | float`); single return value states only the type; multiple returns state name and type.
-- Type hints encouraged; `ty` checks `src/` only. Optional dependencies (`edfio`, `joblib`, `keras`, `matplotlib`, `numba`, `torch`, `wfdb`) are allowed unresolved imports and must be imported lazily inside functions, since the core install only depends on numpy, pyyaml, requests, scipy, tqdm.
+- Type hints encouraged; `ty` checks `src/` only. Optional dependencies (`edfio`, `joblib`, `matplotlib`, `numba`, `torch`, `wfdb`) are allowed unresolved imports and must be imported lazily inside functions, since the core install only depends on numpy, pyyaml, requests, scipy, tqdm.
 - Non-public members are prefixed with `_`. A new public function must be exported in the relevant `__init__.py` and added to the matching `docs/api/*.md` page.
 - New test dependencies go into the `cibw` extra (used by cibuildwheel) and, if needed, the dev groups.
 - User-facing changes get an entry in `CHANGELOG.md` under `[UNRELEASED]`, formatted like the existing entries (PR link and author).
