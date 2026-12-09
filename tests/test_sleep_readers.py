@@ -351,6 +351,122 @@ def test_read_shhs_cached(tmp_path):
         np.testing.assert_array_equal(actual.heartbeat_times, expected.heartbeat_times)
 
 
+def _write_dummy_rpoints(filename: Path, seconds: np.ndarray, seconds_column: int):
+    filename.parent.mkdir(parents=True, exist_ok=True)
+    n_columns = seconds_column + 1
+    with open(filename, "w") as csv:
+        csv.write(",".join(f"col{i}" for i in range(n_columns)) + "\n")
+        csv.writelines(
+            ",".join(["0"] * seconds_column + [str(t)]) + "\n" for t in seconds
+        )
+
+
+@pytest.mark.parametrize("dataset", ["mesa", "shhs"])
+def test_read_nsrr_missing_edf(tmp_path, dataset, capsys):
+    """Records without an EDF file are skipped instead of aborting the read."""
+    if dataset == "mesa":
+        _create_dummy_mesa(data_dir=tmp_path, durations=[0.1, 0.1])
+        (tmp_path / "mesa/polysomnography/edfs/mesa-sleep-0000.edf").unlink()
+        reader, expected = read_mesa, ["mesa-sleep-0001"]
+    else:
+        _create_dummy_shhs(data_dir=tmp_path, durations=[0.1])
+        (tmp_path / "shhs/polysomnography/edfs/shhs1/shhs1-200000.edf").unlink()
+        reader, expected = read_shhs, ["shhs2-200000"]
+
+    records = reader(data_dir=tmp_path, heartbeats_source="ecg", offline=True)
+
+    assert [rec.id for rec in records] == expected
+    assert "due to missing EDF file" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("dataset", ["mesa", "shhs"])
+def test_read_nsrr_missing_subject_data(tmp_path, dataset):
+    """Records without a row in the subject data CSV get empty subject data."""
+    if dataset == "mesa":
+        _create_dummy_mesa(data_dir=tmp_path, durations=[0.1, 0.1])
+        csv_file = tmp_path / "mesa/datasets/mesa-sleep-dataset-0.0.0.csv"
+        reader = read_mesa
+    else:
+        _create_dummy_shhs(data_dir=tmp_path, durations=[0.1, 0.1])
+        csv_file = tmp_path / "shhs/datasets/shhs1-dataset-0.0.0.csv"
+        reader = read_shhs
+    lines = csv_file.read_text().splitlines(keepends=True)
+    csv_file.write_text("".join(lines[:-1]))  # remove the last subject
+
+    records = list(reader(data_dir=tmp_path, heartbeats_source="ecg", offline=True))
+
+    missing = [rec for rec in records if rec.subject_data.age is None]
+    assert len(missing) == 1
+    assert missing[0].subject_data.gender is None
+    assert missing[0].id in ("mesa-sleep-0001", "shhs1-200001")
+
+
+@pytest.mark.parametrize("dataset", ["mesa", "shhs"])
+def test_read_nsrr_unsorted_rpoints(tmp_path, dataset):
+    """Heartbeat times from R-point annotations are sorted."""
+    seconds = np.array([0.8, 1.6, 3.2, 2.4, 4.0])
+    if dataset == "mesa":
+        _create_dummy_mesa(data_dir=tmp_path, durations=[0.1])
+        rpoints_file = "mesa-sleep-0000-rpoint.csv"
+        reader, seconds_column = read_mesa, 18
+    else:
+        _create_dummy_shhs(data_dir=tmp_path, durations=[0.1])
+        rpoints_file = "shhs1/shhs1-200000-rpoint.csv"
+        reader, seconds_column = read_shhs, 19
+    rpoints_dir = tmp_path / dataset / "polysomnography/annotations-rpoints"
+    _write_dummy_rpoints(rpoints_dir / rpoints_file, seconds, seconds_column)
+
+    records = list(
+        reader(data_dir=tmp_path, heartbeats_source="annotation", offline=True)
+    )
+
+    assert len(records) == 1
+    np.testing.assert_array_equal(records[0].heartbeat_times, np.sort(seconds))
+
+
+@pytest.mark.parametrize("heartbeats_source", ["annotation", "cached", "ecg"])
+def test_read_shhs_online_listings(tmp_path, monkeypatch, heartbeats_source):
+    """Only list the files needed for the heartbeat source, and skip missing EDFs."""
+    _create_dummy_shhs(data_dir=tmp_path, durations=[0.1])
+    # remove one EDF, which is also not listed on NSRR
+    (tmp_path / "shhs/polysomnography/edfs/shhs1/shhs1-200000.edf").unlink()
+    if heartbeats_source == "cached":
+        list(read_shhs(data_dir=tmp_path, heartbeats_source="ecg", offline=True))
+
+    xml_dir = "polysomnography/annotations-events-nsrr"
+    xml_files = [
+        (f"{xml_dir}/{visit}/{visit}-200000-nsrr.xml", "0" * 32)
+        for visit in ("shhs1", "shhs2")
+    ]
+    listed_subfolders = []
+
+    def list_nsrr(db_slug, subfolder, pattern, shallow):
+        listed_subfolders.append(subfolder)
+        return []
+
+    module = "sleepecg.io.sleep_readers"
+    monkeypatch.setattr(f"{module}._get_nsrr_url", lambda db_slug: "https://x/")
+    monkeypatch.setattr(f"{module}.download_nsrr", lambda *args, **kwargs: None)
+    monkeypatch.setattr(f"{module}._list_nsrr_annotations", lambda *args: xml_files)
+    monkeypatch.setattr(f"{module}._list_nsrr", list_nsrr)
+    monkeypatch.setattr(f"{module}._download_nsrr_file", lambda *args: None)
+
+    records = list(read_shhs(data_dir=tmp_path, heartbeats_source=heartbeats_source))
+
+    expected_subfolders = {
+        "annotation": ["polysomnography/annotations-rpoints"],
+        "cached": [],
+        "ecg": ["polysomnography/edfs"],
+    }
+    assert listed_subfolders == expected_subfolders[heartbeats_source]
+    expected_ids = {
+        "annotation": [],  # no R-points available
+        "cached": ["shhs2-200000"],
+        "ecg": ["shhs2-200000"],
+    }
+    assert [rec.id for rec in records] == expected_ids[heartbeats_source]
+
+
 def test_read_slpdb():
     """Basic test for read_slpdb."""
     pytest.importorskip("wfdb")

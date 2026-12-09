@@ -294,21 +294,22 @@ def read_mesa(
         checksums = dict(xml_files)
         requested_records = [Path(file).stem[:-5] for file, _ in xml_files]
 
-        edf_files = _list_nsrr(
-            DB_SLUG,
-            EDF_DIRNAME,
-            f"mesa-sleep-{records_pattern}.edf",
-            shallow=True,
-        )
-        checksums.update(edf_files)
-
-        rpoints_files = _list_nsrr(
-            DB_SLUG,
-            RPOINTS_DIRNAME,
-            f"mesa-sleep-{records_pattern}-rpoint.csv",
-            shallow=True,
-        )
-        checksums.update(rpoints_files)
+        if heartbeats_source == "ecg":
+            edf_files = _list_nsrr(
+                DB_SLUG,
+                EDF_DIRNAME,
+                f"mesa-sleep-{records_pattern}.edf",
+                shallow=True,
+            )
+            checksums.update(edf_files)
+        elif heartbeats_source == "annotation":
+            rpoints_files = _list_nsrr(
+                DB_SLUG,
+                RPOINTS_DIRNAME,
+                f"mesa-sleep-{records_pattern}-rpoint.csv",
+                shallow=True,
+            )
+            checksums.update(rpoints_files)
 
         if activity_source is not None:
             activity_files = _list_nsrr(
@@ -349,6 +350,7 @@ def read_mesa(
         skiprows=1,
         usecols=[0, 3, 5],  # [mesaid, gender, age]
         dtype=int,
+        ndmin=2,
     )
 
     subject_data = {}
@@ -401,12 +403,15 @@ def read_mesa(
             edf_filename = EDF_DIRNAME + f"/{record_id}.edf"
             edf_filepath = db_dir / edf_filename
             edf_was_available = edf_filepath.is_file()
-            if not offline:
+            if not offline and edf_filename in checksums:
                 _download_nsrr_file(
                     download_url + edf_filename,
                     edf_filepath,
                     checksums[edf_filename],
                 )
+            elif not edf_was_available:
+                print(f"Skipping {record_id} due to missing EDF file.")
+                continue
 
             ecg = read_edf(edf_filepath).get_signal("EKG")
             heartbeat_indices = detect_heartbeats(ecg.data, ecg.sampling_frequency)
@@ -521,7 +526,7 @@ def read_mesa(
             id=record_id,
             recording_start_time=parsed_xml.recording_start_time,
             heartbeat_times=heartbeat_times,
-            subject_data=subject_data[record_id],
+            subject_data=subject_data.get(record_id, SubjectData()),
             activity_counts=activity_counts,
         )
 
@@ -720,21 +725,22 @@ def read_shhs(
         checksums = dict(xml_files)
         requested_records = [file[-27:-9] for file, _ in xml_files]
 
-        edf_files = _list_nsrr(
-            DB_SLUG,
-            EDF_DIRNAME,
-            f"{records_pattern}.edf",
-            shallow=False,
-        )
-        checksums.update(edf_files)
-
-        rpoints_files = _list_nsrr(
-            DB_SLUG,
-            RPOINTS_DIRNAME,
-            f"{records_pattern}-rpoint.csv",
-            shallow=False,
-        )
-        checksums.update(rpoints_files)
+        if heartbeats_source == "ecg":
+            edf_files = _list_nsrr(
+                DB_SLUG,
+                EDF_DIRNAME,
+                f"{records_pattern}.edf",
+                shallow=False,
+            )
+            checksums.update(edf_files)
+        elif heartbeats_source == "annotation":
+            rpoints_files = _list_nsrr(
+                DB_SLUG,
+                RPOINTS_DIRNAME,
+                f"{records_pattern}-rpoint.csv",
+                shallow=False,
+            )
+            checksums.update(rpoints_files)
     else:
         xml_paths = sorted(annotations_dir.rglob(f"{records_pattern}-nsrr.xml"))
         requested_records = [str(file)[-27:-9] for file in xml_paths]
@@ -804,12 +810,15 @@ def read_shhs(
             edf_filename = EDF_DIRNAME + f"/{record_id}.edf"
             edf_filepath = db_dir / edf_filename
             edf_was_available = edf_filepath.is_file()
-            if not offline:
+            if not offline and edf_filename in checksums:
                 _download_nsrr_file(
                     download_url + edf_filename,
                     edf_filepath,
                     checksums[edf_filename],
                 )
+            elif not edf_was_available:
+                print(f"Skipping {record_id} due to missing EDF file.")
+                continue
 
             ecg = read_edf(edf_filepath).get_signal("ECG")
             heartbeat_indices = detect_heartbeats(ecg.data, ecg.sampling_frequency)
@@ -838,5 +847,5 @@ def read_shhs(
             id=record_id[6:],  # remove subdirectory
             recording_start_time=parsed_xml.recording_start_time,
             heartbeat_times=heartbeat_times,
-            subject_data=subject_data[record_id[6:]],  # remove subdirectory]
+            subject_data=subject_data.get(record_id[6:], SubjectData()),
         )
