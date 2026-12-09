@@ -10,7 +10,6 @@ import warnings
 from collections.abc import Iterable
 
 import numpy as np
-from numpy.lib.stride_tricks import sliding_window_view
 from scipy.integrate import trapezoid
 from scipy.interpolate import interp1d
 from scipy.signal import periodogram
@@ -171,7 +170,9 @@ def _nanpsd(
 
     # rows without any NaNs
     full_rows_mask = nan_fraction == 0
-    f, Pxx[full_rows_mask] = periodogram(x=x[full_rows_mask], fs=fs)
+    f = np.fft.rfftfreq(nfft, d=1 / fs)
+    if full_rows_mask.any():
+        Pxx[full_rows_mask] = periodogram(x=x[full_rows_mask], fs=fs)[1]
 
     # remaining rows with less than max_nans NaNs
     empty_rows_mask = nan_fraction == 1
@@ -351,21 +352,24 @@ def _hrv_frequencydomain_features(
        variability: standards of measurement, physiological interpretation and clinical
        use. Circulation, 93, 1043-1065. https://doi.org/10.1161/01.CIR.93.5.1043
     """
-    rri_interp_times = np.arange(
-        stage_times[0] - lookback,
-        stop=stage_times[-1] + lookforward,
-        step=1 / fs_rri_resample,
-    )
-    rri_interp = interp1d(rri_times, rri, bounds_error=False)(rri_interp_times)
-
-    # create (overlapping) windows, 1 per sleep stage
     sleep_stage_durations = np.diff(stage_times)
-    if np.any(sleep_stage_durations != sleep_stage_durations[0]):
+    if np.any(sleep_stage_durations != sleep_stage_durations[:1]):
         raise ValueError("Sleep stages must be sampled regularly!")
 
-    window_size = int((lookback + lookforward) * fs_rri_resample)
-    window_step = int(fs_rri_resample * sleep_stage_durations[0])
-    rri_windows = sliding_window_view(rri_interp, window_size)[::window_step]
+    # create (overlapping) windows, 1 per sleep stage, each starting at the sample
+    # closest to `stage_time - lookback` (on a common grid with sampling frequency
+    # `fs_rri_resample`), so windows stay aligned with sleep stages even if the stage
+    # duration is not a multiple of the sampling period
+    window_size = round((lookback + lookforward) * fs_rri_resample)
+    window_starts = np.round((stage_times - stage_times[0]) * fs_rri_resample)
+    window_starts = window_starts.astype(int)
+    rri_interp_times = (
+        stage_times[0]
+        - lookback
+        + np.arange(window_starts[-1] + window_size) / fs_rri_resample
+    )
+    rri_interp = interp1d(rri_times, rri, bounds_error=False)(rri_interp_times)
+    rri_windows = rri_interp[window_starts[:, np.newaxis] + np.arange(window_size)]
 
     freq, psd = _nanpsd(rri_windows, fs_rri_resample, max_nans)
 
