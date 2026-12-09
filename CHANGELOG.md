@@ -11,6 +11,9 @@
 - Speed up splitting heartbeats into windows for time domain features ([#379](https://github.com/cbrnr/sleepecg/pull/379) by [Clemens Brunner](https://github.com/cbrnr))
 - Replace Keras with PyTorch; classifiers are now `GRUClassifier` models, and classifiers saved with Keras can no longer be loaded ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
 - The `recording_start_time` feature is now given in hours since noon instead of seconds since midnight ([#390](https://github.com/cbrnr/sleepecg/pull/390) by [Clemens Brunner](https://github.com/cbrnr))
+- `GRUClassifier` standardizes features with statistics of the training data and replaces missing values with the training mean instead of `-1` ([#391](https://github.com/cbrnr/sleepecg/pull/391) by [Clemens Brunner](https://github.com/cbrnr))
+- Remove the `mask_value` parameter of `prepare_data` and `GRUClassifier`; padding and `UNDEFINED` samples are now marked with `np.nan` ([#391](https://github.com/cbrnr/sleepecg/pull/391) by [Clemens Brunner](https://github.com/cbrnr))
+- The `activity_counts` feature is now log-transformed with `log1p`, and negative activity counts raise a `ValueError` ([#391](https://github.com/cbrnr/sleepecg/pull/391) by [Clemens Brunner](https://github.com/cbrnr))
 - Rename `prepare_data_keras` to `prepare_data`, which returns integer instead of one-hot encoded stages ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
 - `save_classifier` takes the stages mode and mask value from the model, and `load_classifier` no longer has a `silence_tf_messages` parameter ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
 

@@ -687,7 +687,12 @@ def _extract_features_single(
                     f"{len(record.activity_counts)} values, but {num_stages} are "
                     "required."
                 )
-            X.append(record.activity_counts.reshape(-1, 1))
+            if np.any(record.activity_counts < 0):
+                raise ValueError(
+                    f"activity_counts for {record.id} must not be negative."
+                )
+            # activity counts are heavy-tailed, so they are log-transformed
+            X.append(np.log1p(record.activity_counts).reshape(-1, 1))
     features = np.hstack(X)[:, col_indices]
 
     if (

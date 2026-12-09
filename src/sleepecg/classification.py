@@ -49,16 +49,15 @@ def prepare_data(
     features: list[np.ndarray],
     stages: list[np.ndarray],
     stages_mode: str,
-    mask_value: int = -1,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Mask and pad data and calculate sample weights for training a classifier.
 
     The following steps are performed:
 
     - Merge sleep stages in `stages` according to `stage_mode`.
-    - Set features corresponding to `SleepStage.UNDEFINED` to `mask_value`.
-    - Replace `np.nan` and `np.inf` in `features` with `mask_value`.
-    - Pad to a common length, where `mask_value` is used for `features` and
+    - Set features corresponding to `SleepStage.UNDEFINED` to `np.nan`. Other missing
+      (i.e. non-finite) feature values are kept, `GRUClassifier` handles them.
+    - Pad to a common length, where `np.nan` is used for `features` and
       `SleepStage.UNDEFINED` (i.e `0`) is used for stages.
     - Calculate sample weights with class weights taken as `n_samples /
       (n_classes * np.bincount(y))`, where only samples with a defined stage are
@@ -77,9 +76,6 @@ def prepare_data(
     stages_mode : str
         Identifier of the grouping mode. Can be any of `'wake-sleep'`,
         `'wake-rem-nrem'`, `'wake-rem-light-n3'`, `'wake-rem-n1-n2-n3'`.
-    mask_value : int, optional
-        Value used to pad features and replace `np.nan` and `np.inf`, by default `-1`.
-        Remember to pass the same value to your model (e.g. `GRUClassifier`).
 
     Returns
     -------
@@ -98,9 +94,8 @@ def prepare_data(
     stages_merged = _merge_sleep_stages(stages, stages_mode)
     stages_padded = _pad_sequences(stages_merged, value=SleepStage.UNDEFINED)
 
-    features_padded = _pad_sequences(features, dtype=np.float32, value=mask_value)
-    features_padded[stages_padded == SleepStage.UNDEFINED, :] = mask_value
-    features_padded[~np.isfinite(features_padded)] = mask_value
+    features_padded = _pad_sequences(features, dtype=np.float32, value=np.nan)
+    features_padded[stages_padded == SleepStage.UNDEFINED, :] = np.nan
 
     # samples corresponding to SleepStage.UNDEFINED are ignored, so they get a weight
     # of 0 and their count doesn't influence the other class weights
@@ -223,9 +218,6 @@ class SleepClassifier:
     model_type : str
         A string identifying the model type, currently always `'torch'`. This is used by
         `stage()` to determine how to perform sleep stage predictions.
-    mask_value : float, optional
-        Value marking masked time steps, as passed to `prepare_data()` and the model, by
-        default `None`.
     source_file : pathlib.Path, optional
         The file from which the classifier was loaded using `load_classifier()`, by
         default `None`.
@@ -235,7 +227,6 @@ class SleepClassifier:
     stages_mode: str
     feature_extraction_params: dict[str, Any]
     model_type: str
-    mask_value: float | None = None
     source_file: Path | None = None
 
     def __repr__(self) -> str:
@@ -319,7 +310,6 @@ def load_classifier(
         stages_mode=classifier_info["stages_mode"],
         feature_extraction_params=classifier_info["feature_extraction_params"],
         model_type=model_type,
-        mask_value=model.mask_value,
         source_file=source_file,
     )
 
@@ -548,7 +538,6 @@ def stage(
 
     features = extract_features(records=[record], **clf.feature_extraction_params)[0][0]
     if clf.model_type == "torch":
-        features[~np.isfinite(features)] = clf.mask_value
         stages_pred_proba: np.ndarray = clf.model.predict(features[np.newaxis, ...])[0]
         stages_pred = _predicted_stages(stages_pred_proba)
     else:

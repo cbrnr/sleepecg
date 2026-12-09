@@ -80,7 +80,7 @@ Group identifier: `actigraphy`
 
 | Feature           | Description                                      |
 |-------------------|--------------------------------------------------|
-| `activity_counts` | Activity-count value for each feature-extraction epoch |
+| `activity_counts` | Logarithm of the activity count plus one (`log1p`) for each feature-extraction epoch |
 
 [`read_mesa()`][sleepecg.read_mesa] can load activity counts calculated by Philips
 Actiware. For other datasets, externally calculated counts can be passed directly to
