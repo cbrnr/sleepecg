@@ -29,6 +29,12 @@ from sleepecg.io.physionet import (
 from sleepecg.io.utils import _download_file
 from sleepecg.plot import plot_ecg
 
+# beat annotation codes as defined by PhysioNet, see
+# https://archive.physionet.org/physiobank/annotations.shtml; non-beat annotations such
+# as rhythm changes (`+`), signal quality changes (`~`), or isolated QRS-like artifacts
+# (`|`) are not heartbeats
+_BEAT_ANNOTATION_SYMBOLS = frozenset("NLRBAaJSVrFejnE/fQ?")
+
 
 @dataclass
 class ECGRecord:
@@ -198,9 +204,6 @@ def _read_mitbih(
         (`.ecg`), sampling frequency (`.fs`), annotated beat indices (`.annotations`),
         `.lead`, and `.id`.
     """
-    # https://archive.physionet.org/physiobank/database/html/mitdbdir/intro.htm#symbols
-    BEAT_ANNOTATION_SYMBOLS = set("NLRAaJSFejE/fQ|")
-
     data_dir = Path(data_dir).expanduser()
 
     requested_records = _list_physionet(data_dir, db_slug, pattern=records_pattern)
@@ -219,7 +222,7 @@ def _read_mitbih(
         annotations = _read_wfdb_annotations(record_file, "atr")
         beat_indices = []
         for sample, symbol in zip(annotations.sample, annotations.symbol):
-            if symbol in BEAT_ANNOTATION_SYMBOLS:
+            if symbol in _BEAT_ANNOTATION_SYMBOLS:
                 beat_indices.append(sample)
 
         record = _read_wfdb_record(record_file)
