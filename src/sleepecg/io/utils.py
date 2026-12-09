@@ -25,12 +25,11 @@ _TIMEOUT = (10, 30)  # (connect, read) timeout in seconds
 
 _session = requests.Session()
 # rate limits (429) can last for minutes, so retries back off exponentially (after an
-# immediate first retry, 4 s, 8 s, ..., 64 s, about two minutes in total) with jitter,
-# unless the server sends a Retry-After header
+# immediate first retry, 4 s, 8 s, ..., 64 s, about two minutes in total), unless the
+# server sends a Retry-After header
 _retries = Retry(
     total=6,
     backoff_factor=2,
-    backoff_jitter=1,
     status_forcelist=[429, 500, 502, 503, 504],
 )
 _session.mount("https://", HTTPAdapter(max_retries=_retries, pool_maxsize=16))
