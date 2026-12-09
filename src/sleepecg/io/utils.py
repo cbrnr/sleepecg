@@ -24,9 +24,17 @@ _HASH_FUNCTIONS = {
 _TIMEOUT = (10, 30)  # (connect, read) timeout in seconds
 
 _session = requests.Session()
-_retries = Retry(total=3, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504])
-_session.mount("https://", HTTPAdapter(max_retries=_retries))
-_session.mount("http://", HTTPAdapter(max_retries=_retries))
+# rate limits (429) can last for minutes, so retries back off exponentially (after an
+# immediate first retry, 4 s, 8 s, ..., 64 s, about two minutes in total) with jitter,
+# unless the server sends a Retry-After header
+_retries = Retry(
+    total=6,
+    backoff_factor=2,
+    backoff_jitter=1,
+    status_forcelist=[429, 500, 502, 503, 504],
+)
+_session.mount("https://", HTTPAdapter(max_retries=_retries, pool_maxsize=16))
+_session.mount("http://", HTTPAdapter(max_retries=_retries, pool_maxsize=16))
 
 
 def _get(url: str, **kwargs: Any) -> requests.Response:

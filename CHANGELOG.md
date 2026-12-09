@@ -36,6 +36,7 @@
 - Fix `read_mesa` and `read_shhs` failing for records missing from the subject data file ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
 - Only list EDF and R-point files on NSRR when `read_mesa` and `read_shhs` need them ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
 - Stream downloads to a temporary file so that interrupted or corrupt downloads leave no partial files ([#374](https://github.com/cbrnr/sleepecg/pull/374) by [Clemens Brunner](https://github.com/cbrnr))
+- Retry downloads for about two minutes when rate-limited ([#394](https://github.com/cbrnr/sleepecg/pull/394) by [Clemens Brunner](https://github.com/cbrnr))
 - Store the detector version with cached heartbeats and warn when reading heartbeats cached by an older version ([#375](https://github.com/cbrnr/sleepecg/pull/375) by [Clemens Brunner](https://github.com/cbrnr))
 - Place NSRR sleep stages at their start times and treat unknown stages as `UNDEFINED` in `read_mesa` and `read_shhs` ([#376](https://github.com/cbrnr/sleepecg/pull/376) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `read_slpdb` crashing for records with empty or no sleep stage annotations ([#377](https://github.com/cbrnr/sleepecg/pull/377) by [Clemens Brunner](https://github.com/cbrnr))
