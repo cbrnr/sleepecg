@@ -25,6 +25,7 @@ from sleepecg import (
     read_slpdb,
 )
 from sleepecg.heartbeats import _DETECTOR_VERSION
+from sleepecg.io.physionet import _WfdbAnnotations, _WfdbRecord
 from sleepecg.io.sleep_readers import Gender, _parse_nsrr_xml
 
 
@@ -567,3 +568,48 @@ def test_parse_nsrr_xml_unknown_stage(tmp_path):
         SleepStage.UNDEFINED,
         SleepStage.UNDEFINED,
     ]
+
+
+def test_read_slpdb_unusual_annotations(monkeypatch, capsys):
+    """Empty aux notes are ignored and records without stages are skipped."""
+    ecg, fs = get_toy_ecg()
+    annotations = {
+        # stage annotations at epoch 0 (sample 1), 1, and 3, plus an empty aux note
+        "rec1": _WfdbAnnotations(
+            sample=np.array([1, 30 * fs, 40 * fs, 90 * fs]),
+            symbol=['"', '"', '"', '"'],
+            aux_note=["W", "2 H", "", "R"],
+        ),
+        # no stage annotations at all
+        "rec2": _WfdbAnnotations(sample=np.array([10]), symbol=['"'], aux_note=["H"]),
+    }
+    module = "sleepecg.io.sleep_readers"
+    monkeypatch.setattr(f"{module}._list_physionet", lambda **kwargs: ["rec1", "rec2"])
+    monkeypatch.setattr(
+        f"{module}._read_wfdb_record",
+        lambda record_file: _WfdbRecord(
+            signals=ecg[:, np.newaxis],
+            signal_names=["ECG"],
+            fs=fs,
+            base_time=datetime.time(23, 0),
+            comments=("44 M x 32-01-89",),
+        ),
+    )
+    monkeypatch.setattr(
+        f"{module}._read_wfdb_annotations",
+        lambda record_file, extension: annotations[Path(record_file).name],
+    )
+
+    records = list(read_slpdb(offline=True))
+
+    assert [rec.id for rec in records] == ["rec1"]
+    assert records[0].sleep_stages.tolist() == [
+        SleepStage.WAKE,
+        SleepStage.N2,
+        SleepStage.UNDEFINED,
+        SleepStage.REM,
+    ]
+    assert records[0].subject_data.weight is None
+    assert "Skipping rec2 due to missing sleep stage annotations" in (
+        capsys.readouterr().out
+    )

@@ -656,29 +656,27 @@ def read_slpdb(
         ecg = record.signals[:, record.signal_names.index("ECG")]
         fs = record.fs
 
-        heartbeat_indices = detect_heartbeats(ecg, fs)
-        heartbeat_times = heartbeat_indices / fs
-
         annot_st = _read_wfdb_annotations(record_file, "st")
-
-        # Some 30 second windows don't have a sleep stage annotation, so the annotation
-        # array is initialized with `SleepStage.UNDEFINED` for every 30 second window.
-        for sample_time, annotation in zip(
-            annot_st.sample[::-1], annot_st.aux_note[::-1]
-        ):
-            if annotation[0] in STAGE_MAPPING:
-                number_of_sleep_stages = sample_time // (30 * fs) + 1
-                break
-
-        sleep_stages = np.full(number_of_sleep_stages, SleepStage.UNDEFINED)
 
         # Most annotations are at sample indices which are multiples of 30*fs. However,
         # annotations which would be at sample index 0, are at sample index 1. Integer
         # division is used when calculating the stage index to move these annotations to
-        # sample index 0.
-        for sample_time, annotation in zip(annot_st.sample, annot_st.aux_note):
-            if annotation[0] in STAGE_MAPPING:
-                sleep_stages[sample_time // (30 * fs)] = STAGE_MAPPING[annotation[0]]
+        # sample index 0. The first character of the aux note is the sleep stage.
+        is_stage = np.array([note[:1] in STAGE_MAPPING for note in annot_st.aux_note])
+        if not is_stage.any():
+            print(f"Skipping {record_id} due to missing sleep stage annotations.")
+            continue
+        stage_indices = annot_st.sample[is_stage] // round(30 * fs)
+        stage_notes = np.array(annot_st.aux_note)[is_stage]
+
+        # Some 30 second windows don't have a sleep stage annotation, so the annotation
+        # array is initialized with `SleepStage.UNDEFINED` for every 30 second window.
+        sleep_stages = np.full(stage_indices.max() + 1, SleepStage.UNDEFINED)
+        for index, note in zip(stage_indices, stage_notes):
+            sleep_stages[index] = STAGE_MAPPING[note[0]]
+
+        heartbeat_indices = detect_heartbeats(ecg, fs)
+        heartbeat_times = heartbeat_indices / fs
 
         # Age and weight are given in the last line of the header file, which is
         # contained in record.comments[0] and looks like this:
