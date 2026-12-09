@@ -235,3 +235,67 @@ def test_thresholding_valuechecks(filtered_ecg, integrated_ecg, fs):
 
     assert sys.getrefcount(filtered_ecg) == filtered_ecg_refcount
     assert sys.getrefcount(integrated_ecg) == integrated_ecg_refcount
+
+
+def _parity_signals():
+    rng = np.random.default_rng(0)
+    noisy = ecg + rng.normal(scale=0.3 * ecg.std(), size=ecg.size)
+    artifacts = ecg.copy()
+    artifacts[rng.integers(0, ecg.size, 30)] += 20 * ecg.std()
+    artifacts[5000:8000] = rng.normal(scale=5 * ecg.std(), size=3000)
+    flat_start = np.pad(ecg[: 20 * int(fs)], (int(3 * fs), 0), mode="edge")
+    return {
+        "toy": ecg,
+        "short": ecg[: int(1.2 * fs)],
+        "noisy": noisy,
+        "artifacts": artifacts,
+        "flat_start": flat_start,
+    }
+
+
+@pytest.mark.parametrize("name", list(_parity_signals()))
+def test_backend_parity(name):
+    """All backends return identical heartbeat indices."""
+    pytest.importorskip("numba")
+    signal = _parity_signals()[name]
+    beats = {
+        backend: detect_heartbeats(signal, fs, backend=backend)
+        for backend in ("c", "numba", "python")
+    }
+    np.testing.assert_array_equal(beats["c"], beats["python"])
+    np.testing.assert_array_equal(beats["numba"], beats["python"])
+
+
+@pytest.mark.parametrize("backend", ["c", "numba", "python"])
+def test_short_signal(backend):
+    """Signals shorter than the two-second learning phase are handled."""
+    if backend == "numba":
+        pytest.importorskip("numba")
+    beats = detect_heartbeats(ecg[: int(1.2 * fs)], fs, backend=backend)
+    np.testing.assert_array_equal(beats, [125, 342])
+
+
+@pytest.mark.parametrize("fs_invalid", [0, 4, 60])
+def test_invalid_fs(fs_invalid):
+    """Sampling frequencies too low for the bandpass filter raise a ValueError."""
+    with pytest.raises(ValueError, match="higher than 60 Hz"):
+        detect_heartbeats(ecg, fs_invalid)
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_non_finite_ecg(value):
+    """Non-finite samples raise a ValueError instead of returning no beats."""
+    ecg_bad = ecg.copy()
+    ecg_bad[1000] = value
+    with pytest.raises(ValueError, match="non-finite"):
+        detect_heartbeats(ecg_bad, fs)
+
+
+def test_thresholding_invalid_input():
+    """The C thresholding rejects too low fs and mismatched lengths."""
+    from sleepecg._heartbeat_detection import _thresholding
+
+    with pytest.raises(ValueError, match="at least 5 Hz"):
+        _thresholding(np.arange(100.0), np.arange(100.0), 4)
+    with pytest.raises(ValueError, match="same length"):
+        _thresholding(np.arange(100.0), np.arange(99.0), 100)
