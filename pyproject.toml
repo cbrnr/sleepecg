@@ -39,7 +39,7 @@ dependencies = [
 cibw = [  # cibuildwheel uses this for running the test suite
     "edfio >= 0.4.4",
     "numba >= 0.63.0",
-    "wfdb >= 4.3.1",
+    "wfdb >= 6.0.0",
 ]
 full = [  # complete package functionality
     "sleepecg[cibw]",

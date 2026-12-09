@@ -28,7 +28,12 @@ from sleepecg.io.nsrr import (
     _list_nsrr_annotations,
     download_nsrr,
 )
-from sleepecg.io.physionet import _list_physionet, download_physionet
+from sleepecg.io.physionet import (
+    _list_physionet,
+    _read_wfdb_annotations,
+    _read_wfdb_record,
+    download_physionet,
+)
 
 
 class SleepStage(IntEnum):
@@ -547,8 +552,6 @@ def read_slpdb(
         Each element in the generator is of type `SleepRecord`.
     """
     # https://physionet.org/content/slpdb/1.0.0/
-    import wfdb
-
     DB_SLUG = "slpdb"
 
     STAGE_MAPPING = {
@@ -583,15 +586,15 @@ def read_slpdb(
     for record_id in requested_records:
         record_file = str(db_dir / record_id)
 
-        record = wfdb.rdrecord(record_file)
+        record = _read_wfdb_record(record_file)
         start_time = record.base_time
-        ecg = np.asarray(record.p_signal[:, record.sig_name.index("ECG")])
+        ecg = record.signals[:, record.signal_names.index("ECG")]
         fs = record.fs
 
         heartbeat_indices = detect_heartbeats(ecg, fs)
         heartbeat_times = heartbeat_indices / fs
 
-        annot_st = wfdb.rdann(record_file, "st")
+        annot_st = _read_wfdb_annotations(record_file, "st")
 
         # Some 30 second windows don't have a sleep stage annotation, so the annotation
         # array is initialized with `SleepStage.UNDEFINED` for every 30 second window.

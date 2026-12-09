@@ -6,11 +6,14 @@
 
 from __future__ import annotations
 
+import datetime
 import fnmatch
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
+from typing import NamedTuple
 
+import numpy as np
 from tqdm import tqdm
 
 from sleepecg.config import get_config_value
@@ -20,6 +23,76 @@ _PHYSIONET_FILES_URL = "https://physionet.org/files"
 _CHECKSUM_FILENAME = "SHA256SUMS.txt"
 _RECORDS_FILENAME = "RECORDS"
 _CHECKSUM_TYPE = "sha256"
+
+
+class _WfdbRecord(NamedTuple):
+    signals: np.ndarray
+    signal_names: list[str]
+    fs: float
+    base_time: datetime.time | None
+    comments: tuple[str, ...]
+
+
+class _WfdbAnnotations(NamedTuple):
+    sample: np.ndarray
+    symbol: list[str]
+    aux_note: list[str]
+
+
+def _read_wfdb_record(record_file: str) -> _WfdbRecord:
+    """Read the physical signals and metadata of a WFDB record.
+
+    Parameters
+    ----------
+    record_file : str
+        Path to the record without file extension.
+
+    Returns
+    -------
+    _WfdbRecord
+        Signals (one column per channel), channel names, sampling frequency, base
+        time, and header comments.
+    """
+    import wfdb
+
+    record = wfdb.read_record(record_file, layout="uniform")
+    metadata = record.metadata
+    if metadata.fs is None:
+        raise ValueError(f"No sampling frequency in header of {record_file}.")
+    return _WfdbRecord(
+        signals=np.asarray(record.signals.values),
+        signal_names=[signal.name or "" for signal in metadata.signals or ()],
+        fs=metadata.fs,
+        base_time=metadata.base_time,
+        comments=tuple(metadata.comments or ()),
+    )
+
+
+def _read_wfdb_annotations(record_file: str, annotator: str) -> _WfdbAnnotations:
+    """Read the annotations of a WFDB record.
+
+    Parameters
+    ----------
+    record_file : str
+        Path to the record without file extension.
+    annotator : str
+        Annotator (i.e. file extension) of the annotation file, e.g. `'atr'`.
+
+    Returns
+    -------
+    _WfdbAnnotations
+        Annotation sample indices, symbols, and auxiliary notes.
+    """
+    import wfdb
+
+    annotations = wfdb.read_annotations(record_file, annotator=annotator)
+    sample = np.asarray(annotations.sample if annotations.sample is not None else [])
+    n = len(sample)
+    return _WfdbAnnotations(
+        sample=sample.astype(np.int64),
+        symbol=list(annotations.symbol or [""] * n),
+        aux_note=list(annotations.aux_note or [""] * n),
+    )
 
 
 def _list_physionet(
