@@ -1,6 +1,6 @@
 import numpy as np
 from setuptools import Extension, setup
-from wheel.bdist_wheel import bdist_wheel
+from setuptools.command.bdist_wheel import bdist_wheel
 
 # Following https://github.com/joerick/python-abi3-package-sample
 
