@@ -200,7 +200,8 @@ def _parse_nsrr_xml(xml_filepath: Path) -> _ParseNsrrXmlResult:
     recording_duration = float(scored_event.findtext(".//Duration", ""))
 
     start_time = None
-    annot_stages = []
+    stage_events = []  # (first epoch, number of epochs, stage)
+    unknown_concepts = set()
 
     for event in root.findall("ScoredEvents")[0]:
         if event.findtext("EventConcept") == "Recording Start Time":
@@ -209,15 +210,32 @@ def _parse_nsrr_xml(xml_filepath: Path) -> _ParseNsrrXmlResult:
             ).time()
 
         if event.findtext("EventType") == "Stages|Stages":
-            epoch_duration = int(float(event.findtext("Duration", "")))
-            stage = STAGE_MAPPING[event.findtext("EventConcept", "")]
-            annot_stages.extend([stage] * int(epoch_duration / epoch_length))
+            concept = event.findtext("EventConcept", "")
+            if concept not in STAGE_MAPPING:
+                unknown_concepts.add(concept)
+            first_epoch = round(float(event.findtext("Start", "")) / epoch_length)
+            n_epochs = int(float(event.findtext("Duration", "")) / epoch_length)
+            stage = STAGE_MAPPING.get(concept, SleepStage.UNDEFINED)
+            stage_events.append((first_epoch, n_epochs, stage))
 
     if start_time is None:
         raise RuntimeError(f"'Recording Start Time' not found in {xml_filepath}.")
+    if unknown_concepts:
+        warnings.warn(
+            f"Unknown sleep stages {sorted(unknown_concepts)} in {xml_filepath} are "
+            "treated as UNDEFINED.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+    # place stages at their start times, so gaps between events are UNDEFINED
+    n_epochs_total = max((first + n for first, n, _ in stage_events), default=0)
+    annot_stages = np.full(n_epochs_total, SleepStage.UNDEFINED, dtype=np.int8)
+    for first_epoch, n_epochs, stage in stage_events:
+        annot_stages[first_epoch : first_epoch + n_epochs] = stage
 
     return _ParseNsrrXmlResult(
-        np.array(annot_stages, dtype=np.int8),
+        annot_stages,
         epoch_length,
         start_time,
         recording_duration,

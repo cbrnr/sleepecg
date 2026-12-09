@@ -25,7 +25,7 @@ from sleepecg import (
     read_slpdb,
 )
 from sleepecg.heartbeats import _DETECTOR_VERSION
-from sleepecg.io.sleep_readers import Gender
+from sleepecg.io.sleep_readers import Gender, _parse_nsrr_xml
 
 
 def _dummy_nsrr_overlap(filename: str, mesa_ids: list[int]):
@@ -514,3 +514,56 @@ def test_read_nsrr_stale_cached_heartbeats(tmp_path, dataset):
 
     assert len(records) == 2
     assert len(record) == 1
+
+
+def _write_stage_xml(filename: Path, events: list[tuple[str, float, float]]):
+    stage_events = "".join(
+        "<ScoredEvent>\n"
+        "<EventType>Stages|Stages</EventType>\n"
+        f"<EventConcept>{concept}</EventConcept>\n"
+        f"<Start>{start:.1f}</Start>\n"
+        f"<Duration>{duration:.1f}</Duration>\n"
+        "</ScoredEvent>\n"
+        for concept, start, duration in events
+    )
+    filename.write_text(
+        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n'
+        "<PSGAnnotation>\n"
+        "<EpochLength>30</EpochLength>\n"
+        "<ScoredEvents>\n"
+        "<ScoredEvent>\n"
+        "<EventType/>\n"
+        "<EventConcept>Recording Start Time</EventConcept>\n"
+        "<Duration>300.0</Duration>\n"
+        "<ClockTime>01.01.85 20.29.59</ClockTime>\n"
+        "</ScoredEvent>\n" + stage_events + "</ScoredEvents>\n</PSGAnnotation>\n"
+    )
+
+
+def test_parse_nsrr_xml_stage_placement(tmp_path):
+    """Stages are placed at their start times; gaps are UNDEFINED."""
+    xml_file = tmp_path / "record-nsrr.xml"
+    _write_stage_xml(
+        xml_file,
+        [
+            ("Wake|0", 0, 60),
+            ("REM sleep|5", 150, 30),  # events out of order, gap from 60 to 90 s
+            ("Stage 2 sleep|2", 90, 60),
+        ],
+    )
+    parsed = _parse_nsrr_xml(xml_file)
+    W, R, N2, U = SleepStage.WAKE, SleepStage.REM, SleepStage.N2, SleepStage.UNDEFINED
+    assert parsed.sleep_stages.tolist() == [W, W, U, N2, N2, R]
+
+
+def test_parse_nsrr_xml_unknown_stage(tmp_path):
+    """Unknown sleep stages are UNDEFINED and give a warning."""
+    xml_file = tmp_path / "record-nsrr.xml"
+    _write_stage_xml(xml_file, [("Wake|0", 0, 30), ("Movement|6", 30, 60)])
+    with pytest.warns(RuntimeWarning, match=r"Unknown sleep stages \['Movement\|6'\]"):
+        parsed = _parse_nsrr_xml(xml_file)
+    assert parsed.sleep_stages.tolist() == [
+        SleepStage.WAKE,
+        SleepStage.UNDEFINED,
+        SleepStage.UNDEFINED,
+    ]
