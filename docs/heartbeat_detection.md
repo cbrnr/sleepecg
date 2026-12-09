@@ -46,7 +46,7 @@ tp, fp, fn = compare_heartbeats(beats_noisy, beats)
 ## Benchmarks
 All code used for performance evaluation is available in [`examples/benchmark/`](https://github.com/cbrnr/sleepecg/tree/main/examples/benchmark). The used package versions are listed in [`requirements-benchmark.txt`](https://github.com/cbrnr/sleepecg/blob/main/examples/benchmark/requirements-benchmark.txt).
 
-We evaluated detector runtime using slices of different lengths from [LTDB](https://physionet.org/content/ltdb/1.0.0/) records with at least 20 hours duration. The C backend of our detector is the fastest implementation among all tested packages, about twice as fast as the next fastest one (note that the *y*-axis is logarithmically scaled). Runtime evaluation was performed on an Apple M2 Pro with 32 GiB RAM. No parallelization was used.
+We evaluated detector runtime using slices of different lengths from [LTDB](https://physionet.org/content/ltdb/1.0.0/) records with at least 20 hours duration. Both compiled backends of our detector (C and Numba) are the fastest implementations among all tested packages, about twice as fast as the next fastest one (note that the *y*-axis is logarithmically scaled). Runtime evaluation was performed on an Apple M2 Pro with 32 GiB RAM. No parallelization was used.
 
 ![LTDB runtimes](./img/ltdb_runtime_logscale.svg)
 
