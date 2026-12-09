@@ -17,7 +17,7 @@ uv run ty check                              # type check (src/ only)
 uv run mkdocs serve                          # preview docs
 ```
 
-CI (`.github/workflows/cibuildwheel.yml`) runs `ruff check`, `ruff format --check`, `ty check`, then pytest on Python 3.11 and 3.14 plus cibuildwheel wheel builds. Run the first three before finishing a change.
+CI (`.github/workflows/cibuildwheel.yml`) runs `ruff check`, `ruff format --check`, `ty check`, then pytest on Python 3.11 and 3.15 plus cibuildwheel wheel builds. Run the first three before finishing a change.
 
 ## Layout
 
