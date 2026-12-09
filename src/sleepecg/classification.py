@@ -168,8 +168,8 @@ def save_classifier(
         The parameters passed to `extract_features()`, as a dictionary mapping string
         parameter names to values. Should not include `records` and `n_jobs`.
     classifiers_dir : str | pathlib.Path, optional
-        Directory in which the `.zip` file is stored. If `None` (default), the value is
-        taken from the configuration.
+        Directory in which the `.zip` file is stored (created if it doesn't exist). If
+        `None` (default), the value is taken from the configuration.
 
     See Also
     --------
@@ -186,6 +186,7 @@ def save_classifier(
         classifiers_dir = get_config_value("classifiers_dir")
 
     target_file = Path(classifiers_dir).expanduser() / f"{name}.zip"
+    target_file.parent.mkdir(parents=True, exist_ok=True)
 
     classifier_info = {
         "model_type": "torch",

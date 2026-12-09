@@ -363,6 +363,10 @@ def test_save_and_load_classifier_roundtrip(tmp_path):
     )
     assert (tmp_path / "test-clf.zip").exists()
 
+    # the directory is created if it doesn't exist
+    save_classifier("test-clf", model, feature_extraction_params, tmp_path / "a" / "b")
+    assert (tmp_path / "a" / "b" / "test-clf.zip").exists()
+
     clf = load_classifier("test-clf", classifiers_dir=tmp_path)
 
     assert clf.model_type == "torch"
