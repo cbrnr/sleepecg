@@ -69,7 +69,25 @@ def test_feature_ids():
                 "gender": 1,
                 "weight": 99,
             },
-            [83720, 55, 1, 99],
+            [11 + 15 / 60 + 20 / 3600, 55, 1, 99],
+        ),
+        (
+            {
+                "start_time": datetime.time(0, 30),
+                "age": None,
+                "gender": None,
+                "weight": None,
+            },
+            [12.5, np.nan, np.nan, np.nan],
+        ),
+        (
+            {
+                "start_time": datetime.time(12, 0),
+                "age": None,
+                "gender": None,
+                "weight": None,
+            },
+            [0, np.nan, np.nan, np.nan],
         ),
     ],
 )
