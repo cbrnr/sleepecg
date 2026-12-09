@@ -126,7 +126,7 @@ def evaluate_single(
     """Evaluate a heartbeat detector on a given annotated ECG record.
 
     Optionally, similarity measures between detected and annotated RR intervals can be
-    calculated. As this requires interpolation, it may take some time for long signals.
+    calculated.
 
     Parameters
     ----------
@@ -141,7 +141,7 @@ def evaluate_single(
         count as a successful detection.
     calc_rri_similarity : bool
         If `True`, calculate similarity measures between detected and annotated RR
-        intervals (computationally expensive for long signals).
+        intervals.
 
     Returns
     -------
@@ -164,7 +164,9 @@ def evaluate_single(
         )
 
         if calc_rri_similarity:
-            pearsonr, spearmanr, rmse = sleepecg.rri_similarity(detection, annotation)
+            pearsonr, spearmanr, rmse = sleepecg.rri_similarity(
+                detection, annotation, fs=record.fs
+            )
 
     except HeartpyWarning:
         runtime = np.nan
