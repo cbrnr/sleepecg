@@ -176,3 +176,17 @@ def test_cvsd():
     heartbeat_times = np.cumsum(rng.uniform(0.7, 1.1, 300))
     X = _extract_hrv_time(heartbeat_times)
     assert np.allclose(X["cvSD"], X["RMSSD"] / X["meanNN"], equal_nan=True)
+
+
+def test_unsorted_heartbeat_times():
+    """Unsorted heartbeat times raise an error instead of giving negative RRIs."""
+    heartbeat_times = np.cumsum(np.full(100, 0.9))
+    heartbeat_times[[40, 41]] = heartbeat_times[[41, 40]]
+    record = SleepRecord(
+        id="test",
+        sleep_stages=np.full(3, 2),
+        sleep_stage_duration=30,
+        heartbeat_times=heartbeat_times,
+    )
+    with pytest.raises(ValueError, match="test are not sorted"):
+        extract_features([record], feature_selection=["hrv-time"])

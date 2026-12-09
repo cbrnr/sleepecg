@@ -612,6 +612,10 @@ def _extract_features_single(
     """
     rri_required = "hrv-time" in required_groups or "hrv-frequency" in required_groups
 
+    heartbeat_times = record.heartbeat_times
+    if heartbeat_times is not None and np.any(np.diff(heartbeat_times) < 0):
+        raise ValueError(f"Heartbeat times of {record.id} are not sorted.")
+
     if record.sleep_stages is not None and record.sleep_stage_duration is not None:
         record_duration = len(record.sleep_stages) * record.sleep_stage_duration
     elif record.heartbeat_times is not None:
