@@ -284,7 +284,7 @@ static PyObject *_thresholding(PyObject *self,
     npy_intp num_peaks_found = 0;
 
     double RR_missed_limit;
-    double PEAKF;
+    double PEAKF = 0.0;
 
     // RR_log_limit, RR_high_limit, and PEAKI are initialized here to avoid
     // compiler warnings. The initialization value does not matter as their
@@ -301,6 +301,9 @@ static PyObject *_thresholding(PyObject *self,
     npy_intp peak_index = -REFRACTORY_SAMPLES + 1;
     npy_intp previous_peak_index = -REFRACTORY_SAMPLES + 1;
     npy_intp searchback_start_index = previous_peak_index + REFRACTORY_SAMPLES;
+
+    // weight of a new signal peak in the running estimates SPKF and SPKI
+    double signal_peak_weight = 0.125;
 
     npy_intp index = 1;
     while (index < signal_len - 1)
@@ -387,8 +390,7 @@ static PyObject *_thresholding(PyObject *self,
                 {
                     PEAKF = filtered_ecg[best_searchback_index];
                     PEAKI = integrated_ecg[best_searchback_index];
-                    SPKI = 0.25 * PEAKI + 0.75 * SPKI;
-                    SPKF = 0.25 * PEAKF + 0.75 * SPKF;
+                    signal_peak_weight = 0.25;
                     signal_peak_found = 1;
                     peak_index = best_searchback_index;
 
@@ -418,11 +420,10 @@ static PyObject *_thresholding(PyObject *self,
                 {
                     // Both the filtered and the integrated signal are
                     // above their respective thresholds. Thus the current
-                    // peak is classified as a signal peak and the running
-                    // estimates SPKF and SPKI are updated.
-                    SPKF = 0.125 * PEAKF + 0.875 * SPKF;
-                    SPKI = 0.125 * PEAKI + 0.875 * SPKI;
-
+                    // peak is classified as a signal peak candidate. The
+                    // running estimates SPKF and SPKI are updated only
+                    // after the T wave check.
+                    signal_peak_weight = 0.125;
                     signal_peak_found = 1;
                     peak_index = index;
                 }
@@ -500,6 +501,9 @@ static PyObject *_thresholding(PyObject *self,
             // adaptive thresholds are updated.
             ++num_peaks_found;
             beat_mask[peak_index] = 1;
+
+            SPKF = signal_peak_weight * PEAKF + (1 - signal_peak_weight) * SPKF;
+            SPKI = signal_peak_weight * PEAKI + (1 - signal_peak_weight) * SPKI;
 
             threshold_I1 = NPKI + 0.25 * (SPKI - NPKI);
             threshold_F1 = NPKF + 0.25 * (SPKF - NPKF);
