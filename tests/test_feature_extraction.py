@@ -14,6 +14,7 @@ from sleepecg.feature_extraction import (
     _hrv_frequencydomain_features,
     _hrv_timedomain_features,
     _metadata_features,
+    _split_into_windows,
     extract_features,
 )
 from sleepecg.io.sleep_readers import SleepRecord, SubjectData
@@ -217,3 +218,19 @@ def test_frequency_features_aligned_with_stages(fs_rri_resample, num_stages):
         max_nans=1,
     )
     assert features[0].shape[0] == len(stages[0]) == num_stages
+
+
+def test_split_into_windows():
+    """Windows match boolean masks, including samples on window boundaries."""
+    rng = np.random.default_rng(0)
+    # integer times so that many samples lie exactly on window boundaries
+    data_times = np.sort(rng.integers(0, 600, 500)).astype(float)
+    data = rng.standard_normal(len(data_times))
+    window_times = np.arange(0, 600, 30.0)
+
+    windows = _split_into_windows(data, data_times, window_times, 60, 90)
+
+    assert len(windows) == len(window_times)
+    for window, time in zip(windows, window_times):
+        mask = (time - 60 <= data_times) & (data_times < time + 90)
+        np.testing.assert_array_equal(window, data[mask])
