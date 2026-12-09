@@ -190,3 +190,30 @@ def test_unsorted_heartbeat_times():
     )
     with pytest.raises(ValueError, match="test are not sorted"):
         extract_features([record], feature_selection=["hrv-time"])
+
+
+@pytest.mark.parametrize("fs_rri_resample", [4, 3.33, 2.7])
+@pytest.mark.parametrize("num_stages", [1, 200])
+def test_frequency_features_aligned_with_stages(fs_rri_resample, num_stages):
+    """Frequency domain features have one row per sleep stage for any resampling rate.
+
+    With a sampling period that doesn't divide the stage duration, windows used to
+    drift away from the stages, which gave too many rows.
+    """
+    rng = np.random.default_rng(0)
+    heartbeat_times = np.cumsum(rng.uniform(0.8, 1.2, 200 * 30))
+    record = SleepRecord(
+        id="test",
+        sleep_stages=np.full(num_stages, 2),
+        sleep_stage_duration=30,
+        heartbeat_times=heartbeat_times,
+    )
+    features, stages, _ = extract_features(
+        [record],
+        feature_selection=["hrv-time", "LF"],
+        lookback=120,
+        lookforward=150,
+        fs_rri_resample=fs_rri_resample,
+        max_nans=1,
+    )
+    assert features[0].shape[0] == len(stages[0]) == num_stages

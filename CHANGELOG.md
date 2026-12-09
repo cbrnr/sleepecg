@@ -31,6 +31,7 @@
 - Store the detector version with cached heartbeats and warn when reading heartbeats cached by an older version ([#375](https://github.com/cbrnr/sleepecg/pull/375) by [Clemens Brunner](https://github.com/cbrnr))
 - Place NSRR sleep stages at their start times and treat unknown stages as `UNDEFINED` in `read_mesa` and `read_shhs` ([#376](https://github.com/cbrnr/sleepecg/pull/376) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `read_slpdb` crashing for records with empty or no sleep stage annotations ([#377](https://github.com/cbrnr/sleepecg/pull/377) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix frequency domain features being misaligned with sleep stages for some values of `fs_rri_resample`, and crashing when no window is free of missing values ([#378](https://github.com/cbrnr/sleepecg/pull/378) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added
