@@ -4,6 +4,7 @@
 
 ### Changed
 - Raise minimum version of wfdb to 6.0.0 and use its new `read_record` and `read_annotations` API ([#367](https://github.com/cbrnr/sleepecg/pull/367) by [Clemens Brunner](https://github.com/cbrnr))
+- `rri_similarity` requires the keyword argument `fs` and returns the RMSE in seconds ([#366](https://github.com/cbrnr/sleepecg/pull/366) by [Clemens Brunner](https://github.com/cbrnr))
 
 ### Fixed
 - Fix `pNN50` and `pNN20` being too low when windows contain different numbers of RR intervals ([#347](https://github.com/cbrnr/sleepecg/issues/347) by [Clemens Brunner](https://github.com/cbrnr))
@@ -12,6 +13,8 @@
 - Fix `read_shhs` raising an `UnboundLocalError` with `heartbeats_source="cached"` because it did not load the cached heartbeats ([#362](https://github.com/cbrnr/sleepecg/pull/362) by [Chen-Yang Su](https://github.com/chenyangsu))
 - Fix `plot_hypnogram` crashing for records without sleep stages and `plot_ecg` crashing for some signal lengths ([#364](https://github.com/cbrnr/sleepecg/pull/364) by [Clemens Brunner](https://github.com/cbrnr))
 - Count ventricular beats and other PhysioNet beat types, but not artifacts, as heartbeats in `read_mitdb` and `read_ltdb` ([#365](https://github.com/cbrnr/sleepecg/pull/365) by [Clemens Brunner](https://github.com/cbrnr))
+- Match detections and annotations one-to-one in `compare_heartbeats` ([#366](https://github.com/cbrnr/sleepecg/pull/366) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix `rri_similarity` resampling in samples instead of seconds ([#366](https://github.com/cbrnr/sleepecg/pull/366) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added

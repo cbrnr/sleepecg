@@ -175,6 +175,10 @@ def compare_heartbeats(
     perfectly, detected peaks no further than `max_distance` in both directions from an
     annotated peak are considered true positives.
 
+    Detections and annotations are matched one-to-one: each annotated heartbeat can be
+    matched by at most one detection, so a second detection of the same heartbeat is a
+    false positive. Pairs are matched greedily in order of increasing distance.
+
     Parameters
     ----------
     detection : np.ndarray
@@ -193,27 +197,31 @@ def compare_heartbeats(
     FN : np.ndarray
         False negatives, i.e. actual heartbeats not detected as heartbeats.
     """
-    if len(detection) == 0:
-        return _CompareHeartbeatsResult(
-            TP=np.array([]),
-            FP=np.array([]),
-            FN=annotation.copy(),
-        )
+    detection = np.unique(np.asarray(detection, dtype=np.int64))
+    annotation = np.unique(np.asarray(annotation, dtype=np.int64))
 
-    max_len = max(np.max(detection), np.max(annotation)) + 1
-    detection_mask = np.zeros(max_len, dtype=bool)
-    detection_mask[detection] = 1
-    annotation_mask = np.zeros(max_len, dtype=bool)
-    annotation_mask[annotation] = 1
+    # all (detection, annotation) pairs within max_distance of each other
+    lo = np.searchsorted(annotation, detection - max_distance, side="left")
+    hi = np.searchsorted(annotation, detection + max_distance, side="right")
+    counts = hi - lo
+    det_idx = np.repeat(np.arange(len(detection)), counts)
+    offsets = np.arange(counts.sum()) - np.repeat(np.cumsum(counts) - counts, counts)
+    ann_idx = np.repeat(lo, counts) + offsets
 
-    fuzzy_filter = np.ones(max_distance * 2 + 1, dtype=bool)
-    detection_mask_fuzzy = np.convolve(detection_mask, fuzzy_filter, mode="same")
-    annotation_mask_fuzzy = np.convolve(annotation_mask, fuzzy_filter, mode="same")
+    # greedily match the closest pairs first, each index can be matched only once
+    distance = np.abs(detection[det_idx] - annotation[ann_idx])
+    order = np.lexsort((ann_idx, det_idx, distance))
+    det_matched = np.zeros(len(detection), dtype=bool)
+    ann_matched = np.zeros(len(annotation), dtype=bool)
+    for d, a in zip(det_idx[order].tolist(), ann_idx[order].tolist()):
+        if not det_matched[d] and not ann_matched[a]:
+            det_matched[d] = True
+            ann_matched[a] = True
 
     return _CompareHeartbeatsResult(
-        TP=np.where(detection_mask & annotation_mask_fuzzy)[0],
-        FP=np.where(detection_mask & ~annotation_mask_fuzzy)[0],
-        FN=np.where(annotation_mask & ~detection_mask_fuzzy)[0],
+        TP=detection[det_matched],
+        FP=detection[~det_matched],
+        FN=annotation[~ann_matched],
     )
 
 
@@ -226,6 +234,8 @@ class _RRISimilarityResult(NamedTuple):
 def rri_similarity(
     detection: np.ndarray,
     annotation: np.ndarray,
+    *,
+    fs: float,
     fs_resample: float = 4,
 ) -> _RRISimilarityResult:
     """Calculate measures of similarity between RR intervals.
@@ -241,6 +251,10 @@ def rri_similarity(
         Detected heartbeat indices.
     annotation : np.ndarray
         Annotated heartbeat indices.
+    fs : float
+        Sampling frequency of the ECG signal (in Hz) the indices refer to.
+    fs_resample : float, optional
+        Frequency (in Hz) to which the RR time series are resampled, by default `4`.
 
     Returns
     -------
@@ -249,8 +263,11 @@ def rri_similarity(
     spearmanr : float
         Spearman correlation coefficient between resampled RR time series.
     rmse : float
-        Root mean square error between resampled RR time series.
+        Root mean square error (in seconds) between resampled RR time series.
     """
+    annotation = np.asarray(annotation) / fs
+    detection = np.asarray(detection) / fs
+
     rr_ann = np.diff(annotation)
     rr_det = np.diff(detection)
 
