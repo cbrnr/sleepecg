@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import csv
 import datetime
+import json
 import os
+import warnings
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import IntEnum
@@ -19,7 +21,7 @@ from xml.etree import ElementTree
 import numpy as np
 
 from sleepecg.config import get_config_value
-from sleepecg.heartbeats import detect_heartbeats
+from sleepecg.heartbeats import _DETECTOR_VERSION, detect_heartbeats
 from sleepecg.io.nsrr import (
     _NSRR_ANNOTATIONS_DIR,
     _download_nsrr_file,
@@ -110,6 +112,43 @@ class SleepRecord:
     heartbeat_times: np.ndarray | None = None
     subject_data: SubjectData | None = None
     activity_counts: np.ndarray | None = None
+
+
+def _save_cached_heartbeats(
+    filepath: Path, heartbeat_times: np.ndarray, **metadata: object
+) -> None:
+    """Cache heartbeat times and store the detector version in a `.json` file."""
+    filepath.parent.mkdir(parents=True, exist_ok=True)
+    np.save(filepath, heartbeat_times)
+    metadata = {"detector_version": _DETECTOR_VERSION, **metadata}
+    filepath.with_suffix(".json").write_text(json.dumps(metadata), encoding="utf-8")
+
+
+def _load_cached_metadata(filepath: Path) -> dict:
+    """Load the metadata stored next to cached heartbeats (empty if there is none)."""
+    metadata_filepath = filepath.with_suffix(".json")
+    if not metadata_filepath.is_file():
+        return {}
+    return json.loads(metadata_filepath.read_text(encoding="utf-8"))
+
+
+class _StaleCacheWarner:
+    """Warn (once) about cached heartbeats from an older detector version."""
+
+    def __init__(self) -> None:
+        self.warned = False
+
+    def check(self, record_id: str, metadata: dict) -> None:
+        if self.warned or metadata.get("detector_version") == _DETECTOR_VERSION:
+            return
+        self.warned = True
+        warnings.warn(
+            f"Cached heartbeats of {record_id} were detected with an older version of "
+            "detect_heartbeats. Use heartbeats_source='ecg' to detect them again. "
+            "Further records with outdated cached heartbeats are not reported.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
 
 
 class _ParseNsrrXmlResult(NamedTuple):
@@ -211,7 +250,8 @@ def read_mesa(
         all records). If `'ecg'`, use `sleepecg.detect_heartbeats()` on the ECG
         contained in `polysomnography/edfs/<record_id>.edf` and cache the result in
         `preprocessed/heartbeats/<record_id>.npy`. If `'cached'`, get the cached
-        heartbeats.
+        heartbeats (with a warning if they were detected with an older version of
+        `sleepecg.detect_heartbeats()`).
     offline : bool, optional
         If `True`, search for local files only instead of using the NSRR API, by default
         `False`.
@@ -370,6 +410,7 @@ def read_mesa(
                 line = int(entry["line"])
                 overlap_data[mesaid] = line
 
+    stale_cache_warner = _StaleCacheWarner()
     for record_id in requested_records:
         heartbeats_file = heartbeats_dir / f"{record_id}.npy"
         if heartbeats_source == "annotation":
@@ -399,6 +440,7 @@ def read_mesa(
                 print(f"Skipping {record_id} due to missing cached heartbeats.")
                 continue
             heartbeat_times = np.load(heartbeats_file)
+            stale_cache_warner.check(record_id, _load_cached_metadata(heartbeats_file))
         elif heartbeats_source == "ecg":
             edf_filename = EDF_DIRNAME + f"/{record_id}.edf"
             edf_filepath = db_dir / edf_filename
@@ -416,7 +458,7 @@ def read_mesa(
             ecg = read_edf(edf_filepath).get_signal("EKG")
             heartbeat_indices = detect_heartbeats(ecg.data, ecg.sampling_frequency)
             heartbeat_times = heartbeat_indices / ecg.sampling_frequency
-            np.save(heartbeats_file, heartbeat_times)
+            _save_cached_heartbeats(heartbeats_file, heartbeat_times)
 
             if not edf_was_available and not keep_edfs:
                 edf_filepath.unlink()
@@ -666,7 +708,8 @@ def read_shhs(
         available for all records). If `'ecg'`, use `sleepecg.detect_heartbeats()` on
         the ECG contained in `polysomnography/edfs/shhsX/<record_id>.edf` and cache the
         result in `preprocessed/heartbeats/shhsX/<record_id>.npy`. If `'cached'`, get
-        the cached heartbeats.
+        the cached heartbeats (with a warning if they were detected with an older
+        version of `sleepecg.detect_heartbeats()`).
     offline : bool, optional
         If `True`, search for local files only instead of using the NSRR API, by default
         `False`.
@@ -778,6 +821,7 @@ def read_shhs(
                     weight=None,  # subject weight was not recorded in shhs2
                 )
 
+    stale_cache_warner = _StaleCacheWarner()
     for record_id in requested_records:
         heartbeats_file = heartbeats_dir / f"{record_id}.npy"
         if heartbeats_source == "annotation":
@@ -806,6 +850,7 @@ def read_shhs(
                 print(f"Skipping {record_id} due to missing cached heartbeats.")
                 continue
             heartbeat_times = np.load(heartbeats_file)
+            stale_cache_warner.check(record_id, _load_cached_metadata(heartbeats_file))
         elif heartbeats_source == "ecg":
             edf_filename = EDF_DIRNAME + f"/{record_id}.edf"
             edf_filepath = db_dir / edf_filename
@@ -824,8 +869,7 @@ def read_shhs(
             heartbeat_indices = detect_heartbeats(ecg.data, ecg.sampling_frequency)
             heartbeat_times = heartbeat_indices / ecg.sampling_frequency
 
-            heartbeats_file.parent.mkdir(parents=True, exist_ok=True)
-            np.save(heartbeats_file, heartbeat_times)
+            _save_cached_heartbeats(heartbeats_file, heartbeat_times)
 
             if not edf_was_available and not keep_edfs:
                 edf_filepath.unlink()

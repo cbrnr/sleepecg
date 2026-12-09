@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import csv
 import datetime
-import json
 import warnings
 from collections.abc import Iterator
 from itertools import pairwise
@@ -23,7 +22,13 @@ if TYPE_CHECKING:
 from sleepecg.config import get_config_value
 from sleepecg.heartbeats import detect_heartbeats
 from sleepecg.io.physionet import _list_capslpdb_records, download_physionet
-from sleepecg.io.sleep_readers import SleepRecord, SleepStage
+from sleepecg.io.sleep_readers import (
+    SleepRecord,
+    SleepStage,
+    _load_cached_metadata,
+    _save_cached_heartbeats,
+    _StaleCacheWarner,
+)
 
 
 class _ParseCapslpdbResult(NamedTuple):
@@ -195,26 +200,6 @@ def _shift_time(value: datetime.time, seconds: int) -> datetime.time:
     return (start + datetime.timedelta(seconds=seconds)).time()
 
 
-def _save_recording_metadata(
-    filepath: Path,
-    recording_start_time: datetime.time,
-    recording_duration: float,
-) -> None:
-    metadata = {
-        "recording_start_time": recording_start_time.isoformat(),
-        "recording_duration": recording_duration,
-    }
-    filepath.write_text(json.dumps(metadata), encoding="utf-8")
-
-
-def _load_recording_metadata(filepath: Path) -> tuple[datetime.time, float]:
-    metadata = json.loads(filepath.read_text(encoding="utf-8"))
-    return (
-        datetime.time.fromisoformat(metadata["recording_start_time"]),
-        float(metadata["recording_duration"]),
-    )
-
-
 def read_capslpdb(
     records_pattern: str = "*",
     heartbeats_source: str = "ecg",
@@ -235,7 +220,8 @@ def read_capslpdb(
         Glob-like pattern to select record IDs, by default `'*'`.
     heartbeats_source : {'cached', 'ecg'}, optional
         If `'ecg'` (default), detect heartbeat times from the ECG and cache them. If
-        `'cached'`, read previously cached heartbeat times.
+        `'cached'`, read previously cached heartbeat times (with a warning if they were
+        detected with an older version of `sleepecg.detect_heartbeats()`).
     offline : bool, optional
         If `True`, search for local files only instead of downloading from PhysioNet, by
         default `False`.
@@ -289,6 +275,7 @@ def read_capslpdb(
                 data_dir=data_dir,
             )
 
+    stale_cache_warner = _StaleCacheWarner()
     for record_id in requested_records:
         edf_filepath = db_dir / f"{record_id}.edf"
         annotation_filepath = db_dir / f"{record_id}.txt"
@@ -300,9 +287,12 @@ def read_capslpdb(
                 print(f"Skipping {record_id} due to incomplete cached data.")
                 continue
             heartbeat_times = np.load(heartbeats_filepath)
-            recording_start_time, recording_duration = _load_recording_metadata(
-                metadata_filepath
+            metadata = _load_cached_metadata(heartbeats_filepath)
+            stale_cache_warner.check(record_id, metadata)
+            recording_start_time = datetime.time.fromisoformat(
+                metadata["recording_start_time"]
             )
+            recording_duration = float(metadata["recording_duration"])
         else:
             from edfio import read_edf
 
@@ -337,11 +327,11 @@ def read_capslpdb(
             heartbeat_times = heartbeat_times[
                 (heartbeat_times >= 0) & (heartbeat_times < scored_duration)
             ]
-            np.save(heartbeats_filepath, heartbeat_times)
-            _save_recording_metadata(
-                metadata_filepath,
-                recording_start_time,
-                recording_duration,
+            _save_cached_heartbeats(
+                heartbeats_filepath,
+                heartbeat_times,
+                recording_start_time=recording_start_time.isoformat(),
+                recording_duration=recording_duration,
             )
             if not edf_was_available[record_id] and not keep_edfs:
                 edf_filepath.unlink()

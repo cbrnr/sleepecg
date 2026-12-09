@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 import os
 from pathlib import Path
 from unittest.mock import Mock
@@ -23,6 +24,7 @@ from sleepecg import (
     read_shhs,
     read_slpdb,
 )
+from sleepecg.heartbeats import _DETECTOR_VERSION
 from sleepecg.io.sleep_readers import Gender
 
 
@@ -481,3 +483,34 @@ def test_read_slpdb():
     assert rec.subject_data.gender == Gender.MALE
     assert rec.subject_data.age == 44
     assert rec.subject_data.weight == 89
+
+
+@pytest.mark.parametrize("dataset", ["mesa", "shhs"])
+def test_read_nsrr_stale_cached_heartbeats(tmp_path, dataset):
+    """Cached heartbeats without the current detector version give one warning."""
+    if dataset == "mesa":
+        _create_dummy_mesa(data_dir=tmp_path, durations=[0.1, 0.1])
+        reader = read_mesa
+    else:
+        _create_dummy_shhs(data_dir=tmp_path, durations=[0.1])
+        reader = read_shhs
+    list(reader(data_dir=tmp_path, heartbeats_source="ecg", offline=True))
+
+    heartbeats_dir = tmp_path / dataset / "preprocessed/heartbeats"
+    metadata_files = sorted(heartbeats_dir.rglob("*.json"))
+    assert len(metadata_files) == 2
+    for metadata_file in metadata_files:
+        assert json.loads(metadata_file.read_text()) == {
+            "detector_version": _DETECTOR_VERSION
+        }
+    # caches from older versions have no metadata or an older detector version
+    metadata_files[0].unlink()
+    metadata_files[1].write_text(json.dumps({"detector_version": 0}))
+
+    with pytest.warns(RuntimeWarning, match="older version") as record:
+        records = list(
+            reader(data_dir=tmp_path, heartbeats_source="cached", offline=True)
+        )
+
+    assert len(records) == 2
+    assert len(record) == 1

@@ -12,6 +12,10 @@ import scipy.interpolate
 import scipy.signal
 import scipy.stats
 
+# version of the detection algorithm, stored with cached heartbeats; increment whenever
+# a change to `detect_heartbeats` changes its output
+_DETECTOR_VERSION = 1
+
 _all_backends = ("c", "numba", "python")
 _available_backends = list(_all_backends)
 
