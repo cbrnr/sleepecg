@@ -19,11 +19,16 @@ from sleepecg.utils import _STAGE_NAMES
 class GRUClassifier(nn.Module):
     """Recurrent sleep stage classifier.
 
-    The model consists of batch normalization, a dense layer with ReLU activation,
-    bidirectional GRU layers, and a dense output layer. Time steps whose features all
-    equal `mask_value` are masked: they are excluded from batch normalization
-    statistics, skipped by the GRU layers (which carry their state across masked
-    steps), and do not contribute to the loss in `fit()`.
+    The model consists of feature standardization, batch normalization, a dense layer
+    with ReLU activation, bidirectional GRU layers, and a dense output layer.
+
+    Features are standardized with the mean and standard deviation of the finite
+    training values, which `fit()` computes and stores in the model. Missing (i.e.
+    non-finite) values are then replaced with `0`, the mean of the training values.
+    Time steps without any finite feature (e.g. padding added by `prepare_data()`) are
+    masked: they are excluded from batch normalization statistics, skipped by the GRU
+    layers (which carry their state across masked steps), and do not contribute to the
+    loss in `fit()`.
 
     Parameters
     ----------
@@ -33,9 +38,6 @@ class GRUClassifier(nn.Module):
         Identifier of the grouping mode. Can be any of `'wake-sleep'`,
         `'wake-rem-nrem'`, `'wake-rem-light-n3'`, `'wake-rem-n1-n2-n3'`. The model
         outputs one class per stage plus one for `SleepStage.UNDEFINED`.
-    mask_value : float, optional
-        Value marking masked time steps, by default `-1`. Use the same value as in
-        `prepare_data()`.
     dense_units : int, optional
         The number of units in the dense layer, by default `64`.
     gru_units : int, optional
@@ -48,7 +50,6 @@ class GRUClassifier(nn.Module):
         self,
         n_features: int,
         stages_mode: str,
-        mask_value: float = -1,
         dense_units: int = 64,
         gru_units: int = 8,
         gru_layers: int = 2,
@@ -57,14 +58,16 @@ class GRUClassifier(nn.Module):
         self.hparams: dict[str, Any] = {
             "n_features": n_features,
             "stages_mode": stages_mode,
-            "mask_value": mask_value,
             "dense_units": dense_units,
             "gru_units": gru_units,
             "gru_layers": gru_layers,
         }
         self.stages_mode = stages_mode
-        self.mask_value = mask_value
         n_classes = len(_STAGE_NAMES[stages_mode]) + 1
+        self.feature_mean: torch.Tensor
+        self.feature_std: torch.Tensor
+        self.register_buffer("feature_mean", torch.zeros(n_features))
+        self.register_buffer("feature_std", torch.ones(n_features))
         self.batch_norm = nn.BatchNorm1d(n_features, eps=1e-3, momentum=0.01)
         self.dense = nn.Linear(n_features, dense_units)
         self.gru = nn.GRU(
@@ -82,7 +85,8 @@ class GRUClassifier(nn.Module):
         Parameters
         ----------
         x : torch.Tensor
-            Input features of shape `(n_records, n_samples, n_features)`.
+            Input features of shape `(n_records, n_samples, n_features)`. Non-finite
+            values are treated as missing.
 
         Returns
         -------
@@ -90,10 +94,13 @@ class GRUClassifier(nn.Module):
             Logits of shape `(n_records, n_samples, n_classes)`.
         """
         n_records, n_samples, _ = x.shape
-        mask = (x != self.mask_value).any(-1)
+        finite = torch.isfinite(x)
+        mask = finite.any(-1)
         lengths = mask.sum(1)
 
-        hidden = torch.relu(self.dense(self.batch_norm(x[mask])))
+        x = (x[mask] - self.feature_mean) / self.feature_std
+        x = torch.where(finite[mask], x, 0)
+        hidden = torch.relu(self.dense(self.batch_norm(x)))
 
         # skipping masked steps is equivalent to running the GRU on the unmasked steps
         # only, so these are moved to the front of each sequence and packed
@@ -120,7 +127,8 @@ class GRUClassifier(nn.Module):
         Parameters
         ----------
         x : np.ndarray
-            Input features of shape `(n_records, n_samples, n_features)`.
+            Input features of shape `(n_records, n_samples, n_features)`. Non-finite
+            values are treated as missing.
 
         Returns
         -------
@@ -148,11 +156,15 @@ class GRUClassifier(nn.Module):
     ) -> list[float]:
         """Train the model.
 
+        Before training, the mean and standard deviation of the finite values of each
+        feature in `x` are computed and stored in the model, which uses them to
+        standardize features.
+
         Parameters
         ----------
         x : np.ndarray
             Input features of shape `(n_records, n_samples, n_features)`, as returned by
-            `prepare_data()`.
+            `prepare_data()`. Non-finite values are treated as missing.
         y : np.ndarray
             Integer class labels of shape `(n_records, n_samples)`, as returned by
             `prepare_data()`.
@@ -175,6 +187,7 @@ class GRUClassifier(nn.Module):
         list[float]
             The mean training loss of each epoch.
         """
+        self._fit_scaling(x)
         x_tensor = self._to_tensor(x)
         y_tensor = torch.as_tensor(y, dtype=torch.long, device=x_tensor.device)
         if sample_weight is None:
@@ -214,6 +227,20 @@ class GRUClassifier(nn.Module):
                 )
         self.eval()
         return losses
+
+    def _fit_scaling(self, x: np.ndarray) -> None:
+        """Store mean and standard deviation of the finite values of each feature."""
+        x = np.asarray(x).reshape(-1, x.shape[-1])
+        mean = np.zeros(x.shape[1])
+        std = np.ones(x.shape[1])
+        for i in range(x.shape[1]):
+            values = x[:, i][np.isfinite(x[:, i])].astype(np.float64)
+            if len(values) > 0:
+                mean[i] = values.mean()
+            if len(values) > 1 and values.std() > 0:
+                std[i] = values.std()
+        self.feature_mean.copy_(torch.as_tensor(mean))
+        self.feature_std.copy_(torch.as_tensor(std))
 
     def _to_tensor(self, x: np.ndarray) -> torch.Tensor:
         device = next(self.parameters()).device

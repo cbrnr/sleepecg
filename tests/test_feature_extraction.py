@@ -123,7 +123,7 @@ def test_actigraphy_features():
 
     assert feature_ids == ["activity_counts"]
     assert features[0].shape == (4, 1)
-    assert np.array_equal(features[0][:, 0], activity_counts)
+    assert np.allclose(features[0][:, 0], np.log1p(activity_counts))
     assert np.array_equal(stages[0], record.sleep_stages)
 
 
@@ -133,6 +133,7 @@ def test_actigraphy_features():
         (None, "without activity_counts"),
         (np.ones((4, 1)), "must be a one-dimensional array"),
         (np.ones(3), "contains 3 values, but 4 are required"),
+        (np.array([1.0, -1.0, 2.0, 3.0]), "must not be negative"),
     ],
 )
 def test_actigraphy_features_invalid(activity_counts, message):
