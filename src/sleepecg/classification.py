@@ -356,7 +356,7 @@ def load_classifier(
         if classifier_info["model_type"] == "keras":
             import os
 
-            environ_orig = os.environ.copy()
+            log_level_orig = os.environ.get("TF_CPP_MIN_LOG_LEVEL")
             if silence_tf_messages:
                 # harmless when Keras isn't running on the TensorFlow backend
                 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
@@ -365,8 +365,10 @@ def load_classifier(
                 keras = _import_keras()
                 classifier = keras.models.load_model(f"{tmpdir}/classifier.keras")
             finally:
-                os.environ.clear()
-                os.environ.update(environ_orig)
+                if log_level_orig is None:
+                    os.environ.pop("TF_CPP_MIN_LOG_LEVEL", None)
+                else:
+                    os.environ["TF_CPP_MIN_LOG_LEVEL"] = log_level_orig
 
         else:
             raise ValueError(
