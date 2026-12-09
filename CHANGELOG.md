@@ -17,6 +17,7 @@
 - Match detections and annotations one-to-one in `compare_heartbeats` ([#366](https://github.com/cbrnr/sleepecg/pull/366) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `rri_similarity` resampling in samples instead of seconds ([#366](https://github.com/cbrnr/sleepecg/pull/366) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix out-of-bounds reads in the C backend of `detect_heartbeats` for signals shorter than two seconds ([#368](https://github.com/cbrnr/sleepecg/pull/368) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix how `detect_heartbeats` updates its signal peak estimates after a searchback and for rejected T waves ([#369](https://github.com/cbrnr/sleepecg/pull/369) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added

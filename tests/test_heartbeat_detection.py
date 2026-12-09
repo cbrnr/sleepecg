@@ -14,7 +14,7 @@ from sleepecg import compare_heartbeats, detect_heartbeats, get_toy_ecg
 
 pytestmark = pytest.mark.c_extension
 ecg, fs = get_toy_ecg()
-y_true = detect_heartbeats(ecg, fs)  # 478 true peaks
+y_true = detect_heartbeats(ecg, fs)  # 481 detected peaks
 
 
 def f1_score(y_pred, y_true, max_distance=5):

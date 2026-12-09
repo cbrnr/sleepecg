@@ -284,7 +284,7 @@ static PyObject *_thresholding(PyObject *self,
     npy_intp num_peaks_found = 0;
 
     double RR_missed_limit;
-    double PEAKF;
+    double PEAKF = 0.0;
 
     // RR_log_limit, RR_high_limit, and PEAKI are initialized here to avoid
     // compiler warnings. The initialization value does not matter as their
@@ -293,14 +293,19 @@ static PyObject *_thresholding(PyObject *self,
     double RR_high_limit = 0.0;
     double PEAKI = 0.0;
 
-    // in case a searchback was unsuccessful, no new searchback will be
-    // performed until another signal peak has been found regularly
+    // If the peak found by a searchback is rejected as a T wave, no new
+    // searchback is performed (it would find the same peak again) until the
+    // next signal peak has been found. A searchback that finds no candidate
+    // at all does not disable searchback.
     char do_searchback = 1;
 
     // initialize, so searchback before any peak has been detected works
     npy_intp peak_index = -REFRACTORY_SAMPLES + 1;
     npy_intp previous_peak_index = -REFRACTORY_SAMPLES + 1;
     npy_intp searchback_start_index = previous_peak_index + REFRACTORY_SAMPLES;
+
+    // weight of a new signal peak in the running estimates SPKF and SPKI
+    double signal_peak_weight = 0.125;
 
     npy_intp index = 1;
     while (index < signal_len - 1)
@@ -327,10 +332,15 @@ static PyObject *_thresholding(PyObject *self,
         //   found during searchback. Since a searchback is triggered
         //   because (physiologically) there has to be a heartbeat during
         //   the searchback interval, this implementation repeats the
-        //   process with further reduced thresholds. Up to 16 searchback
+        //   process with further reduced thresholds. Up to 15 searchback
         //   runs are performed, each time the thresholds are further
-        //   reduced by 1/2. A hard limit of 16 runs avoids an endless loop
-        //   in case there's really just noise.
+        //   reduced by 1/2. A hard limit of 15 runs avoids an endless loop
+        //   in case there's really just noise. If no candidate is found at
+        //   all, a searchback is triggered again at the next sample
+        //   (scanning only the new samples) and regular detection is
+        //   skipped until a peak is found. This finds heartbeats with an
+        //   amplitude below the regular thresholds, e.g. after a loss of
+        //   signal.
         // - Since the criterion for triggering a searchback is based on
         //   the average RR interval, in the original form this could only
         //   happen after at least two detected heartbeats. An
@@ -385,13 +395,16 @@ static PyObject *_thresholding(PyObject *self,
                 }
                 if (found_a_candidate)
                 {
-                    SPKI = 0.25 * PEAKI + 0.75 * SPKI;
-                    SPKF = 0.25 * PEAKF + 0.75 * SPKF;
+                    PEAKF = filtered_ecg[best_searchback_index];
+                    PEAKI = integrated_ecg[best_searchback_index];
+                    signal_peak_weight = 0.25;
                     signal_peak_found = 1;
                     peak_index = best_searchback_index;
 
-                    // don't perform a searchback until the next signal
-                    // peak has been found to avoid endless loops
+                    // If this peak is rejected as a T wave, don't perform
+                    // another searchback (which would find it again) until
+                    // the next signal peak has been found. Otherwise, a
+                    // signal peak re-enables searchback below.
                     do_searchback = 0;
                     break;
                 }
@@ -416,11 +429,10 @@ static PyObject *_thresholding(PyObject *self,
                 {
                     // Both the filtered and the integrated signal are
                     // above their respective thresholds. Thus the current
-                    // peak is classified as a signal peak and the running
-                    // estimates SPKF and SPKI are updated.
-                    SPKF = 0.125 * PEAKF + 0.875 * SPKF;
-                    SPKI = 0.125 * PEAKI + 0.875 * SPKI;
-
+                    // peak is classified as a signal peak candidate. The
+                    // running estimates SPKF and SPKI are updated only
+                    // after the T wave check.
+                    signal_peak_weight = 0.125;
                     signal_peak_found = 1;
                     peak_index = index;
                 }
@@ -499,6 +511,9 @@ static PyObject *_thresholding(PyObject *self,
             ++num_peaks_found;
             beat_mask[peak_index] = 1;
 
+            SPKF = signal_peak_weight * PEAKF + (1 - signal_peak_weight) * SPKF;
+            SPKI = signal_peak_weight * PEAKI + (1 - signal_peak_weight) * SPKI;
+
             threshold_I1 = NPKI + 0.25 * (SPKI - NPKI);
             threshold_F1 = NPKF + 0.25 * (SPKF - NPKF);
 
@@ -560,6 +575,11 @@ static PyObject *_thresholding(PyObject *self,
                     // "For irregular heart rates, the first threshold of
                     // each set is reduced by half so as to increase the
                     // detection sensitivity and to avoid missing beats."
+                    // Note that the halved thresholds are replaced at the
+                    // next noise or signal peak (usually the first peak
+                    // after the refractory period). Keeping them halved for
+                    // longer lets T waves and noise through, which in turn
+                    // keeps the heart rate irregular.
                     threshold_F1 /= 2;
                     threshold_I1 /= 2;
                 }
