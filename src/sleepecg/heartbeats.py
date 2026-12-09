@@ -523,6 +523,8 @@ def _thresholding_py(
                     searchback_index += 1
 
                 if found_a_candidate:
+                    PEAKF = filtered_ecg[best_searchback_index]
+                    PEAKI = integrated_ecg[best_searchback_index]
                     SPKI = 0.25 * PEAKI + 0.75 * SPKI
                     SPKF = 0.25 * PEAKF + 0.75 * SPKF
                     signal_peak_found = True
