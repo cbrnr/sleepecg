@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -76,8 +78,11 @@ def _download_file(
 ) -> None:
     """Download a single file from `url` to `target_filepath`.
 
-    In case `checksum` and `checksum_type` are provided, the downloaded file is
-    verified. Raises a `RuntimeError` if verification fails.
+    The file is streamed to a temporary file next to `target_filepath`, which replaces
+    `target_filepath` only after the download is complete (and verified). An
+    interrupted or failed download therefore never leaves a partial file at
+    `target_filepath`. In case `checksum` and `checksum_type` are provided, the
+    downloaded file is verified. Raises a `RuntimeError` if verification fails.
 
     Parameters
     ----------
@@ -93,8 +98,9 @@ def _download_file(
         If `True`, output information during download. By default `False`.
     """
     target_filepath = Path(target_filepath).expanduser()
+    verify = checksum is not None and checksum_type is not None
 
-    if target_filepath.is_file() and checksum is not None and checksum_type is not None:
+    if target_filepath.is_file() and verify:
         calculated_checksum = _calculate_checksum(target_filepath, checksum_type)
         if calculated_checksum == checksum:
             if verbose:
@@ -106,17 +112,28 @@ def _download_file(
     if verbose:
         print(f"Downloading {url}...")
 
-    response = _get(url)
-    response.raise_for_status()
+    fd, tmp_name = tempfile.mkstemp(
+        dir=target_filepath.parent, prefix=f".{target_filepath.name}.", suffix=".part"
+    )
+    tmp_filepath = Path(tmp_name)
+    try:
+        computed_hash = _HASH_FUNCTIONS[checksum_type]() if verify else None
+        with os.fdopen(fd, "wb") as file, _get(url, stream=True) as response:
+            response.raise_for_status()
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                file.write(chunk)
+                if computed_hash is not None:
+                    computed_hash.update(chunk)
 
-    with open(target_filepath, "wb") as file:
-        file.write(response.content)
+        if computed_hash is not None:
+            calculated_checksum = computed_hash.hexdigest()
+            if calculated_checksum != checksum:
+                raise RuntimeError(
+                    f"Checksum mismatch for {target_filepath}:\n"
+                    f"    {checksum!r} (expected)\n"
+                    f"    {calculated_checksum!r} (calculated)"
+                )
 
-    if checksum is not None and checksum_type is not None:
-        calculated_checksum = _calculate_checksum(target_filepath, checksum_type)
-        if calculated_checksum != checksum:
-            raise RuntimeError(
-                f"Checksum mismatch for {target_filepath}:\n"
-                f"    {checksum!r} (expected)\n"
-                f"    {calculated_checksum!r} (calculated)"
-            )
+        tmp_filepath.replace(target_filepath)
+    finally:
+        tmp_filepath.unlink(missing_ok=True)

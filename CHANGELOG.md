@@ -27,6 +27,7 @@
 - Skip records without an EDF file instead of aborting in `read_mesa` and `read_shhs` with `heartbeats_source="ecg"` ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `read_mesa` and `read_shhs` failing for records missing from the subject data file ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
 - Only list EDF and R-point files on NSRR when `read_mesa` and `read_shhs` need them ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
+- Stream downloads to a temporary file so that interrupted or corrupt downloads leave no partial files ([#374](https://github.com/cbrnr/sleepecg/pull/374) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added
