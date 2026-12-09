@@ -20,7 +20,12 @@ if TYPE_CHECKING:
 
 from sleepecg.config import get_config_value
 from sleepecg.io.gudb import _GUDB_MD5
-from sleepecg.io.physionet import _list_physionet, download_physionet
+from sleepecg.io.physionet import (
+    _list_physionet,
+    _read_wfdb_annotations,
+    _read_wfdb_record,
+    download_physionet,
+)
 from sleepecg.io.utils import _download_file
 from sleepecg.plot import plot_ecg
 
@@ -193,8 +198,6 @@ def _read_mitbih(
         (`.ecg`), sampling frequency (`.fs`), annotated beat indices (`.annotations`),
         `.lead`, and `.id`.
     """
-    import wfdb
-
     # https://archive.physionet.org/physiobank/database/html/mitdbdir/intro.htm#symbols
     BEAT_ANNOTATION_SYMBOLS = set("NLRAaJSFejE/fQ|")
 
@@ -213,17 +216,17 @@ def _read_mitbih(
     for record_id in requested_records:
         record_file = str(data_dir / db_slug / record_id)
 
-        annotations = wfdb.rdann(record_file, "atr")
+        annotations = _read_wfdb_annotations(record_file, "atr")
         beat_indices = []
         for sample, symbol in zip(annotations.sample, annotations.symbol):
             if symbol in BEAT_ANNOTATION_SYMBOLS:
                 beat_indices.append(sample)
 
-        record = wfdb.rdrecord(record_file)
+        record = _read_wfdb_record(record_file)
 
-        for signal_index, signal_name in enumerate(record.sig_name):
+        for signal_index, signal_name in enumerate(record.signal_names):
             yield ECGRecord(
-                ecg=record.p_signal[:, signal_index].flatten(),
+                ecg=record.signals[:, signal_index].flatten(),
                 fs=record.fs,
                 annotation=np.array(beat_indices, dtype=int),
                 lead=signal_name,

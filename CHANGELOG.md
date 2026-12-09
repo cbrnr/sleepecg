@@ -2,6 +2,9 @@
 ### Added
 - List record IDs that can be passed directly to the PhysioNet and NSRR readers without downloading recordings ([#360](https://github.com/cbrnr/sleepecg/pull/360) by [Daria Agafonova](https://github.com/viranovskaya))
 
+### Changed
+- Raise minimum version of wfdb to 6.0.0 and use its new `read_record` and `read_annotations` API ([#367](https://github.com/cbrnr/sleepecg/pull/367) by [Clemens Brunner](https://github.com/cbrnr))
+
 ### Fixed
 - Fix `pNN50` and `pNN20` being too low when windows contain different numbers of RR intervals ([#347](https://github.com/cbrnr/sleepecg/issues/347) by [Clemens Brunner](https://github.com/cbrnr))
 - Compute `cvSD` as `RMSSD` divided by `meanNN` because the previous definition was numerically unstable ([#347](https://github.com/cbrnr/sleepecg/issues/347) by [Clemens Brunner](https://github.com/cbrnr))
