@@ -24,6 +24,9 @@
 - Fix class weights and one-hot encoding in `prepare_data_keras` for `UNDEFINED` samples and missing classes ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
 - Restore only `TF_CPP_MIN_LOG_LEVEL` instead of the whole environment in `load_classifier` ([#371](https://github.com/cbrnr/sleepecg/pull/371) by [Clemens Brunner](https://github.com/cbrnr))
 - Sort heartbeat times read from SHHS R-point annotations in `read_shhs` ([#372](https://github.com/cbrnr/sleepecg/pull/372) by [Clemens Brunner](https://github.com/cbrnr))
+- Skip records without an EDF file instead of aborting in `read_mesa` and `read_shhs` with `heartbeats_source="ecg"` ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix `read_mesa` and `read_shhs` failing for records missing from the subject data file ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
+- Only list EDF and R-point files on NSRR when `read_mesa` and `read_shhs` need them ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added
