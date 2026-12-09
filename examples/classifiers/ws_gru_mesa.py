@@ -1,35 +1,26 @@
+# © SleepECG developers
+#
+# License: BSD (3-clause)
+
+"""Train and evaluate the bundled `ws-gru-mesa` classifier.
+
+Run `python ws_gru_mesa.py --help` for options. See `protocol.py` for the training
+and evaluation protocol.
+"""
+
 import warnings
 
-from tqdm import tqdm
-
-from sleepecg import (
-    evaluate,
-    extract_features,
-    load_classifier,
-    prepare_data,
-    print_class_balance,
-    read_mesa,
-    read_shhs,
-    save_classifier,
-    set_nsrr_token,
-)
-from sleepecg.models import GRUClassifier
-
-set_nsrr_token("your-token-here")
-
-TRAIN = True  # set to False to skip training and load classifier from disk
+from protocol import main
 
 # silence warnings (which might pop up during feature extraction)
 warnings.filterwarnings(
     "ignore", category=RuntimeWarning, message="HR analysis window too short"
 )
 
-if TRAIN:
-    print("‣  Starting training...")
-    print("‣‣ Extracting features...")
-    records = list(read_mesa(offline=False))
-
-    feature_extraction_params = {
+main(
+    name="ws-gru-mesa",
+    stages_mode="wake-sleep",
+    feature_extraction_params={
         "lookback": 240,
         "lookforward": 270,
         "feature_selection": [
@@ -42,57 +33,7 @@ if TRAIN:
         "min_rri": 0.3,
         "max_rri": 2,
         "max_nans": 0.5,
-    }
-
-    features_train, stages_train, feature_ids = extract_features(
-        tqdm(records),
-        **feature_extraction_params,
-        n_jobs=-1,
-    )
-
-    print("‣‣ Preparing data...")
-    stages_mode = "wake-sleep"
-
-    features_train_pad, stages_train_pad, sample_weight = prepare_data(
-        features_train,
-        stages_train,
-        stages_mode,
-    )
-    print_class_balance(stages_train_pad, stages_mode)
-
-    print("‣‣ Defining model...")
-    model = GRUClassifier(features_train_pad.shape[2], stages_mode)
-    print(model)
-
-    print("‣‣ Training model...")
-    model.fit(features_train_pad, stages_train_pad, sample_weight, epochs=5)
-
-    print("‣‣ Saving classifier...")
-    save_classifier(
-        name="ws-gru-mesa",
-        model=model,
-        feature_extraction_params=feature_extraction_params,
-        classifiers_dir="./classifiers",
-    )
-
-print("‣  Starting testing...")
-print("‣‣ Loading classifier...")
-clf = load_classifier("ws-gru-mesa", "./classifiers")
-
-print("‣‣ Extracting features...")
-shhs = list(read_shhs(offline=False))
-
-features_test, stages_test, feature_ids = extract_features(
-    tqdm(shhs),
-    **clf.feature_extraction_params,
-    n_jobs=-1,
+    },
+    epochs=5,
+    weighted=True,
 )
-
-print("‣‣ Evaluating classifier...")
-features_test_pad, stages_test_pad, sample_weight = prepare_data(
-    features_test,
-    stages_test,
-    clf.stages_mode,
-)
-y_pred = clf.model.predict(features_test_pad)
-evaluate(stages_test_pad, y_pred, clf.stages_mode)

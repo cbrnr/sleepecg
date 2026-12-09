@@ -11,3 +11,6 @@ sleepecg.egg-info/
 /build
 /coverage.xml
 /.coverage
+/examples/classifiers/classifiers/
+/examples/classifiers/features/
+/examples/classifiers/results/
