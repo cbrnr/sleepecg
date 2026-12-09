@@ -14,7 +14,12 @@ from sleepecg import compare_heartbeats, detect_heartbeats, get_toy_ecg
 
 pytestmark = pytest.mark.c_extension
 ecg, fs = get_toy_ecg()
-y_true = detect_heartbeats(ecg, fs)  # 481 detected peaks
+
+
+@pytest.fixture(scope="module")
+def y_true():
+    """Heartbeats detected in the toy ECG (481 peaks)."""
+    return detect_heartbeats(ecg, fs)
 
 
 def f1_score(y_pred, y_true, max_distance=5):
@@ -25,7 +30,7 @@ def f1_score(y_pred, y_true, max_distance=5):
     return f1
 
 
-def test_resampling():
+def test_resampling(y_true):
     """Test the impact of resampling on heartbeat detection."""
     for fs_new in [72, 90, 120, 180, 360, 720, 1080, 3600]:
         res = fs_new / fs
@@ -42,7 +47,7 @@ def test_resampling():
         assert f1 > 0.95, "F1-score after resampling to {fs_new} Hz is below 0.90."
 
 
-def test_rescaling():
+def test_rescaling(y_true):
     """Test the impact of rescaling on heartbeat detection."""
     for scale in np.logspace(-4, 4, 9):
         beats = detect_heartbeats(ecg * scale, fs)
@@ -50,7 +55,7 @@ def test_rescaling():
         assert f1 == 1, "F1-score after rescaling by {scale} is not 1."
 
 
-def test_flat_data():
+def test_flat_data(y_true):
     """Test the impact of flat data on heartbeat detection."""
     # Flat data at the beginning
     ecg_pad_beginning = np.pad(ecg, pad_width=(ecg.size, 0), mode="edge")

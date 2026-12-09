@@ -127,7 +127,9 @@ def test_read_mitdb_includes_ventricular_beats(mitdb_234_MLII):
     assert len(mitdb_234_MLII.annotation) == 2753
 
 
-@pytest.mark.parametrize("backend", ["c", "numba", "python"])
+@pytest.mark.parametrize(
+    "backend", [pytest.param("c", marks=pytest.mark.c_extension), "numba", "python"]
+)
 def test_detect_heartbeats(mitdb_234_MLII, backend):
     """Test heartbeat detection on mitdb:234:MLII."""
     if backend == "numba":
