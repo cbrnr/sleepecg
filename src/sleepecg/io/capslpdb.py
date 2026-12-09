@@ -29,6 +29,7 @@ from sleepecg.io.sleep_readers import (
     _save_cached_heartbeats,
     _StaleCacheWarner,
 )
+from sleepecg.utils import _time_to_sec
 
 
 class _ParseCapslpdbResult(NamedTuple):
@@ -50,11 +51,7 @@ _CAPSLPDB_STAGE_MAPPING = {
 
 def _clock_seconds(value: str) -> int:
     parsed = datetime.datetime.strptime(value.replace(".", ":"), "%H:%M:%S")
-    return parsed.hour * 3600 + parsed.minute * 60 + parsed.second
-
-
-def _time_seconds(value: datetime.time) -> int:
-    return value.hour * 3600 + value.minute * 60 + value.second
+    return _time_to_sec(parsed.time())
 
 
 def _normalise_capslpdb_header(value: str) -> str:
@@ -121,7 +118,7 @@ def _parse_capslpdb_annotation(
 ) -> _ParseCapslpdbResult:
     """Parse and align one CAPSLPDB annotation table to its EDF recording."""
     rows, malformed_rows = _read_capslpdb_stage_rows(annotation_filepath)
-    recording_start = _time_seconds(recording_start_time)
+    recording_start = _time_to_sec(recording_start_time)
 
     first_offset = (rows[0][0] - recording_start + 12 * 3600) % (24 * 3600)
     first_offset -= 12 * 3600

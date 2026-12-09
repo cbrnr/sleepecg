@@ -451,15 +451,16 @@ def _parse_feature_selection(
         The column indices of `feature_ids` in a list of all feature IDs in all
         `required_groups`.
     """
-    required_groups = set()
+    # dict instead of set, so groups are computed in a deterministic order
+    required_groups: dict[str, None] = {}
     feature_ids: list[str] = []
 
     for id_ in requested_ids:
         if id_ in _FEATURE_GROUPS:
-            required_groups.add(id_)
+            required_groups[id_] = None
             feature_ids.extend(_FEATURE_GROUPS[id_])
         elif id_ in _FEATURE_ID_TO_GROUP:
-            required_groups.add(_FEATURE_ID_TO_GROUP[id_])
+            required_groups[_FEATURE_ID_TO_GROUP[id_]] = None
             feature_ids.append(id_)
         else:
             raise ValueError(f"Invalid feature or group ID: {id_}")
