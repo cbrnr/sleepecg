@@ -50,15 +50,15 @@ def plot_ecg(
     --------
     Plot ECG without any annotations:
 
-    >>> plot(ecg, fs)
+    >>> plot_ecg(ecg, fs)
 
     Plot ECG with one set of annotations and a title:
 
-    >>> plot(ecg, fs, title="ECG", markers=annotations)
+    >>> plot_ecg(ecg, fs, title="ECG", markers=annotations)
 
     Plot ECG with two sets of annotations:
 
-    >>> plot(ecg, fs, marker1=annotations, marker2=heartbeats)
+    >>> plot_ecg(ecg, fs, marker1=annotations, marker2=heartbeats)
 
     The last example will create two annotation series, the first one labeled `marker1`
     with positions given by `annotations`, and the second one labeled `marker2` with
@@ -67,7 +67,7 @@ def plot_ecg(
     import matplotlib.pyplot as plt
     from matplotlib import colormaps
 
-    t = np.arange(0, len(ecg) / fs, 1 / fs)
+    t = np.arange(len(ecg)) / fs
     fig, ax = plt.subplots()
     ax.plot(t, ecg, color="dimgray", label=None)
     ax.set_xlabel("Time (s)")
@@ -106,7 +106,7 @@ def plot_hypnogram(
     stages_pred_duration: int = 30,
     merge_annotations: bool = False,
     show_bpm: bool = False,
-) -> tuple[Figure, list[Axes]]:
+) -> tuple[Figure, np.ndarray]:
     """Plot a hypnogram for a single record.
 
     Annotated sleep stages are included in the plot if available in `record`. If
@@ -135,8 +135,8 @@ def plot_hypnogram(
     -------
     fig : matplotlib.figure.Figure
         The figure.
-    ax : array of matplotlib.axes.Axes
-        The axes in the figure.
+    ax : np.ndarray
+        One-dimensional array of the axes (`matplotlib.axes.Axes`) in the figure.
     """
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
@@ -160,7 +160,8 @@ def plot_hypnogram(
     else:
         start_time = _time_to_sec(record.recording_start_time)
 
-    fig, ax = plt.subplots(num_subplots, sharex=True, figsize=(7, 4))
+    fig, ax = plt.subplots(num_subplots, sharex=True, squeeze=False, figsize=(7, 4))
+    ax = ax[:, 0]
 
     # predicted stages
     t_stages_pred = np.arange(len(stages_pred)) * stages_pred_duration + start_time
