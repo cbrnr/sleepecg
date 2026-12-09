@@ -391,9 +391,11 @@ def _hrv_frequencydomain_features(
 def _metadata_features(record: SleepRecord, num_stages: int) -> np.ndarray:
     """Create a feature matrix from record metadata.
 
-    Recording start time, gender, age, and weight are used as (constant) features. In
-    case of missing information (i.e. the required attribute of `SleepRecord` is
-    `None`), the corresponding column is filled with `np.nan`.
+    Recording start time, gender, age, and weight are used as (constant) features. The
+    recording start time is given in hours since noon, so that it is continuous across
+    midnight for recordings started in the evening or at night. In case of missing
+    information (i.e. the required attribute of `SleepRecord` is `None`), the
+    corresponding column is filled with `np.nan`.
 
     Parameters
     ----------
@@ -411,9 +413,9 @@ def _metadata_features(record: SleepRecord, num_stages: int) -> np.ndarray:
 
     X = np.full((num_stages, len(feature_ids)), np.nan)
 
-    # recording start time
+    # recording start time in hours since noon
     if record.recording_start_time is not None:
-        X[:, 0] = _time_to_sec(record.recording_start_time)
+        X[:, 0] = (_time_to_sec(record.recording_start_time) / 3600 - 12) % 24
 
     if record.subject_data is None:
         return X

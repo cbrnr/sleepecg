@@ -68,7 +68,7 @@ Group identifier: `metadata`
 
 |Feature|Description|
 |-|-|
-|`recording_start_time`|time at which the recording was started in seconds (`0` corresponds to `00:00:00` and `86399` to `23:59:59`)|
+|`recording_start_time`|time at which the recording was started in hours since noon (`0` corresponds to `12:00:00`, `12` to `00:00:00`, and `23.5` to `11:30:00`)|
 |`age`|age of the subject in years|
 |`gender`|`0` (female) or `1` (male)|
 |`weight`|weight of the subject in kg|
