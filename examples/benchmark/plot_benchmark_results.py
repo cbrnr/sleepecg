@@ -7,9 +7,9 @@
 import sys
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import plotly.express as px
 
 if len(sys.argv) != 2:
     print("Usage: python plot_benchmark_results.py <results>.csv")
@@ -20,8 +20,39 @@ benchmark, db_slug, *_ = results_filepath.stem.split("__")
 plot_filepath = results_filepath.with_suffix(".svg")
 results = pd.read_csv(results_filepath).sort_values("detector")
 
+# each detector should have the same color in each benchmark
+DETECTORS = [
+    "biosppy-hamilton",
+    "heartpy",
+    "mne",
+    "neurokit2-kalidas2017",
+    "neurokit2-nk",
+    "pyecg-pantompkins",
+    "sleepecg-c",
+    "sleepecg-numba",
+    "sleepecg-python",
+    "wfdb-xqrs",
+]
+COLORS = dict(zip(DETECTORS, plt.get_cmap("tab10").colors))
+
+
+def boxplot(ax, data, detectors):
+    """Draw one colored box per detector."""
+    boxes = ax.boxplot(
+        data,
+        tick_labels=detectors,
+        patch_artist=True,
+        medianprops={"color": "black"},
+        flierprops={"marker": ".", "markersize": 4},
+    )
+    for box, detector in zip(boxes["boxes"], detectors):
+        box.set_facecolor(COLORS[detector])
+        box.set_alpha(0.7)
+    ax.tick_params(axis="x", labelrotation=90)
+    ax.grid(axis="y", alpha=0.3)
+
+
 if benchmark == "runtime":
-    fs = results["fs"][0]
     results["signal_len"] = results["num_samples"] / (results["fs"] * 3600)
     results = results.groupby(["detector", "signal_len"], as_index=False).agg(
         mean_runtime=("runtime", "mean"),
@@ -30,83 +61,60 @@ if benchmark == "runtime":
     )
     results["error"] = results["std_runtime"] / np.sqrt(results["n"])
 
-    # order by runtime for longest signal, slowest algorithm first
+    # order legend by runtime for longest signal, slowest algorithm first
     maxlen = results["signal_len"].max()
     order = (
-        results.query(f"signal_len == {maxlen}")
-        .groupby("detector")["mean_runtime"]
-        .mean()
-        .apply(lambda x: 1 / x)  # reverse order
-        .to_dict()
-    )
-    results = results.sort_values(
-        by=["detector", "signal_len"], key=lambda x: x.map(order)
+        results.query("signal_len == @maxlen")
+        .sort_values("mean_runtime", ascending=False)["detector"]
+        .tolist()
     )
 
-    # each detector should have the same color in each benchmark
-    colors = [px.colors.qualitative.Plotly[i] for i in [0, 1, 7, 5, 8, 4, 2, 3, 9, 6]]
-
-    fig = (
-        px.line(
-            results,
-            x="signal_len",
-            y="mean_runtime",
-            markers=True,
-            color="detector",
-            color_discrete_sequence=colors,
-            log_y=True,
-            labels={
-                "signal_len": "Signal length (hours)",
-                "mean_runtime": "Mean runtime (s)",
-            },
-            title=f"Mean detector runtime for {db_slug.upper()}",
-            width=1000,
-            template="plotly_white",
+    fig, ax = plt.subplots(figsize=(10, 5))
+    for detector in order:
+        data = results.query("detector == @detector")
+        ax.errorbar(
+            data["signal_len"],
+            data["mean_runtime"],
+            yerr=data["error"],
+            marker="o",
+            color=COLORS[detector],
+            label=detector,
         )
-        .update_yaxes(rangemode="tozero")
-        .update_layout(legend_title="")
-    )
-    fig.write_image(plot_filepath)
+    ax.set_yscale("log")
+    ax.set_xlabel("Signal length (hours)")
+    ax.set_ylabel("Mean runtime (s)")
+    ax.set_title(f"Mean detector runtime for {db_slug.upper()}")
+    ax.grid(alpha=0.3)
+    ax.legend(loc="center left", bbox_to_anchor=(1, 0.5), frameon=False)
 
 elif benchmark == "metrics":
     results["precision"] = results["TP"] / (results["TP"] + results["FP"])
     results["recall"] = results["TP"] / (results["TP"] + results["FN"])
     results["f1"] = 2 / (results["recall"] ** -1 + results["precision"] ** -1)
-    fig = (
-        px.box(
-            results.melt(
-                id_vars=["detector"], value_vars=["precision", "recall", "f1"]
-            ),
-            color="detector",
-            y="value",
-            labels={"value": ""},
-            facet_col="variable",
-            title=f"Metrics for {db_slug.upper()}",
-            width=1000,
-            template="plotly_white",
-        )
-        .update_xaxes(range=[-0.4, 0.4])
-        .update_yaxes(range=[-0.01, 1.01], tick0=0, dtick=0.1)
-        .for_each_annotation(lambda a: a.update(text=a.text.split("=")[1]))
-        .update_layout(legend_title="")
-    )
-    fig.write_image(plot_filepath)
+    detectors = results["detector"].unique().tolist()
+
+    fig, axes = plt.subplots(1, 3, figsize=(10, 5), sharey=True)
+    for ax, metric in zip(axes, ["precision", "recall", "f1"]):
+        data = [results.query("detector == @d")[metric].dropna() for d in detectors]
+        boxplot(ax, data, detectors)
+        ax.set_title(metric)
+        ax.set_ylim(-0.01, 1.01)
+        ax.set_yticks(np.arange(0, 1.01, 0.1))
+    fig.suptitle(f"Metrics for {db_slug.upper()}")
 
 elif benchmark == "rri_similarity":
-    fig = (
-        px.box(
-            results,
-            y="pearsonr",
-            color="detector",
-            labels={"pearsonr": "Correlation coefficient"},
-            title=f"Correlation coefficient for RRI timeseries for {db_slug.upper()}",
-            width=1000,
-            template="plotly_white",
-        )
-        .update_yaxes(range=[-1.01, 1.01], tick0=-1, dtick=0.25)
-        .update_layout(legend_title="")
-    )
-    fig.write_image(plot_filepath)
+    detectors = results["detector"].unique().tolist()
+    data = [results.query("detector == @d")["pearsonr"].dropna() for d in detectors]
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+    boxplot(ax, data, detectors)
+    ax.set_ylim(-1.01, 1.01)
+    ax.set_yticks(np.arange(-1, 1.01, 0.25))
+    ax.set_ylabel("Correlation coefficient")
+    ax.set_title(f"Correlation coefficient for RRI timeseries for {db_slug.upper()}")
 
 else:
     raise ValueError(f"No plotting strategy defined for {results_filepath}.")
+
+fig.tight_layout()
+fig.savefig(plot_filepath)
