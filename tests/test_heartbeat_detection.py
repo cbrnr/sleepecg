@@ -255,7 +255,30 @@ def _parity_signals():
         "noisy": noisy,
         "artifacts": artifacts,
         "flat_start": flat_start,
+        "irregular": _irregular_ecg(rng),
     }
+
+
+def _irregular_ecg(rng):
+    """Repeat a beat of the toy ECG at irregular intervals.
+
+    After a regular start, RR intervals are either short or long, so none of them are
+    within the limits around the RR average. The detector then has to look up the
+    RR intervals of the regular start by value.
+    """
+    peak = 1000 + np.argmax(ecg[1000:1360])
+    beat = ecg[peak - 100 : peak + 100] - np.median(ecg)
+    rr = np.concatenate(
+        [
+            rng.uniform(0.78, 0.82, 20),
+            rng.choice([0.5, 1.2], 600) + rng.uniform(-0.03, 0.03, 600),
+        ]
+    )
+    positions = (np.cumsum(rr) * fs).astype(int)
+    signal = rng.normal(scale=0.02 * beat.std(), size=positions[-1] + len(beat))
+    for position in positions:
+        signal[position : position + len(beat)] += beat
+    return signal
 
 
 @pytest.mark.parametrize("name", list(_parity_signals()))

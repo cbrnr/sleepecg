@@ -431,6 +431,16 @@ def _thresholding_py(
     # peaks found (starting at 2), so two more entries are needed.
     RR_intervals = np.zeros(signal_len // REFRACTORY_SAMPLES + 2)
 
+    # For irregular heart rates, the 8 most recent RR intervals within the limits can
+    # lie far back, and scanning the whole history for every beat takes quadratic time.
+    # Therefore, RR intervals up to RR_INDEX_MAX samples are also indexed by value:
+    # `latest_RR[value]` is the most recent beat with this RR interval, and
+    # `previous_same_RR[beat]` is the previous beat with the same RR interval (or -1).
+    RR_INDEX_MAX = int(5 * fs)
+    latest_RR = np.full(RR_INDEX_MAX + 1, -1)
+    previous_same_RR = np.full(len(RR_intervals), -1)
+    RR_top = np.full(8, -1)
+
     # tracking the number of peaks found is required to calculate the average RR
     # intervals correctly during the first 8 beats (also needed for access to
     # RR_intervals)
@@ -641,7 +651,11 @@ def _thresholding_py(
 
             # calculating RR averages only makes sense once 2 peaks have been found
             if num_peaks_found > 1:
-                RR_intervals[num_peaks_found] = peak_index - previous_peak_index
+                RR = peak_index - previous_peak_index
+                RR_intervals[num_peaks_found] = RR
+                if RR <= RR_INDEX_MAX:
+                    previous_same_RR[num_peaks_found] = latest_RR[RR]
+                    latest_RR[RR] = num_peaks_found
 
                 # ----------------------------------------------------------------------
                 # Learning phase 2
@@ -660,10 +674,22 @@ def _thresholding_py(
                 # heart rate, this equals RR Average 1 (the average over the 8 most
                 # recent RR intervals, independent of any limits). Therefore, RR Average
                 # 1 does not need to be calculated separately.
-                RR_sum = 0
+                #
+                # The heart rate is irregular if any of the 8 most recent RR intervals
+                # is outside the limits, i.e. if an RR interval outside the limits is
+                # found before the 8th one within them.
+                #
+                # The most recent RR intervals are scanned first. Older ones are looked
+                # up by value, unless the limits exceed the indexed values. A lookup
+                # visits every value between the limits, so the scan length grows with
+                # their difference.
+                use_index = RR_high_limit <= RR_INDEX_MAX + 1
+                scan_length = 16 + 2 * int(RR_high_limit - RR_low_limit)
+                scan_end = max(num_peaks_found - scan_length, 1) if use_index else 1
+                RR_sum = 0.0
                 RR_count = 0
                 irregular = False
-                for i in range(num_peaks_found, 1, -1):
+                for i in range(num_peaks_found, scan_end, -1):
                     RR_n = RR_intervals[i]
                     if RR_low_limit < RR_n < RR_high_limit:
                         RR_sum += RR_n
@@ -672,6 +698,29 @@ def _thresholding_py(
                             break
                     else:
                         irregular = True
+
+                if RR_count < 8 and scan_end > 1:
+                    # collect the 8 most recent beats with an RR interval within the
+                    # limits in `RR_top` (most recent first)
+                    num_top = 0
+                    for value in range(int(RR_low_limit), int(RR_high_limit) + 1):
+                        if not RR_low_limit < value < RR_high_limit:
+                            continue
+                        beat = latest_RR[value]
+                        while beat >= 0 and (num_top < 8 or beat > RR_top[7]):
+                            if num_top < 8:
+                                num_top += 1
+                            j = num_top - 1
+                            while j > 0 and RR_top[j - 1] < beat:
+                                RR_top[j] = RR_top[j - 1]
+                                j -= 1
+                            RR_top[j] = beat
+                            beat = previous_same_RR[beat]
+
+                    RR_sum = 0.0
+                    RR_count = num_top
+                    for j in range(num_top):
+                        RR_sum += RR_intervals[RR_top[j]]
 
                 RR_average = RR_sum / RR_count
                 RR_low_limit = 0.92 * RR_average

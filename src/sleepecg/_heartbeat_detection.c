@@ -270,12 +270,30 @@ static PyObject *_thresholding(PyObject *self,
     // number of peaks found (starting at 2), so two more entries are needed.
     double *RR_intervals = (double *)calloc(signal_len / REFRACTORY_SAMPLES + 2,
                                             sizeof(double));
-    if (RR_intervals == NULL)
+
+    // For irregular heart rates, the 8 most recent RR intervals within the
+    // limits can lie far back, and scanning the whole history for every beat
+    // takes quadratic time. Therefore, RR intervals up to RR_INDEX_MAX
+    // samples are also indexed by value: `latest_RR[value]` is the most
+    // recent beat with this RR interval, and `previous_same_RR[beat]` is the
+    // previous beat with the same RR interval (or -1).
+    npy_intp RR_INDEX_MAX = (npy_intp)(5 * fs);
+    npy_intp *latest_RR = (npy_intp *)malloc((RR_INDEX_MAX + 1) * sizeof(npy_intp));
+    npy_intp *previous_same_RR = (npy_intp *)malloc((signal_len / REFRACTORY_SAMPLES + 2) * sizeof(npy_intp));
+    npy_intp RR_top[8];
+    if (RR_intervals == NULL || latest_RR == NULL || previous_same_RR == NULL)
     {
+        free(RR_intervals);
+        free(latest_RR);
+        free(previous_same_RR);
         Py_DecRef(beat_mask_array);
         Py_DecRef(filtered_ecg_array);
         Py_DecRef(integrated_ecg_array);
         return PyErr_NoMemory();
+    }
+    for (npy_intp i = 0; i <= RR_INDEX_MAX; ++i)
+    {
+        latest_RR[i] = -1;
     }
 
     // tracking the number of peaks found is required to calculate the
@@ -521,7 +539,14 @@ static PyObject *_thresholding(PyObject *self,
             // been found
             if (num_peaks_found > 1)
             {
-                RR_intervals[num_peaks_found] = peak_index - previous_peak_index;
+                npy_intp RR = peak_index - previous_peak_index;
+                RR_intervals[num_peaks_found] = RR;
+                previous_same_RR[num_peaks_found] = -1;
+                if (RR <= RR_INDEX_MAX)
+                {
+                    previous_same_RR[num_peaks_found] = latest_RR[RR];
+                    latest_RR[RR] = num_peaks_found;
+                }
 
                 // --------------------------------------------------------
                 // Learning phase 2
@@ -544,10 +569,25 @@ static PyObject *_thresholding(PyObject *self,
                 // equals RR Average 1 (the average over the 8 most recent
                 // RR intervals, independent of any limits). Therefore, RR
                 // Average 1 does not need to be calculated separately.
+                // The heart rate is irregular if any of the 8 most recent RR
+                // intervals is outside the limits, i.e. if an RR interval
+                // outside the limits is found before the 8th one within them.
+                //
+                // The most recent RR intervals are scanned first. Older ones
+                // are looked up by value, unless the limits exceed the
+                // indexed values. A lookup visits every value between the
+                // limits, so the scan length grows with their difference.
+                char use_index = RR_high_limit <= RR_INDEX_MAX + 1;
+                npy_intp scan_length = 16 + 2 * (npy_intp)(RR_high_limit - RR_low_limit);
+                npy_intp scan_end = 1;
+                if (use_index && num_peaks_found - scan_length > 1)
+                {
+                    scan_end = num_peaks_found - scan_length;
+                }
                 double RR_sum = 0;
                 double RR_count = 0;
                 char irregular = 0;
-                for (npy_intp i = num_peaks_found; i > 1; --i)
+                for (npy_intp i = num_peaks_found; i > scan_end; --i)
                 {
                     double RR_n = RR_intervals[i];
                     if (RR_low_limit < RR_n && RR_n < RR_high_limit)
@@ -562,6 +602,43 @@ static PyObject *_thresholding(PyObject *self,
                     else
                     {
                         irregular = 1;
+                    }
+                }
+
+                if (RR_count < 8 && scan_end > 1)
+                {
+                    // collect the 8 most recent beats with an RR interval within
+                    // the limits in `RR_top` (most recent first)
+                    int num_top = 0;
+                    for (npy_intp value = (npy_intp)RR_low_limit; value <= (npy_intp)RR_high_limit; ++value)
+                    {
+                        if (!(RR_low_limit < value && value < RR_high_limit))
+                        {
+                            continue;
+                        }
+                        npy_intp beat = latest_RR[value];
+                        while (beat >= 0 && (num_top < 8 || beat > RR_top[7]))
+                        {
+                            if (num_top < 8)
+                            {
+                                ++num_top;
+                            }
+                            int j = num_top - 1;
+                            while (j > 0 && RR_top[j - 1] < beat)
+                            {
+                                RR_top[j] = RR_top[j - 1];
+                                --j;
+                            }
+                            RR_top[j] = beat;
+                            beat = previous_same_RR[beat];
+                        }
+                    }
+
+                    RR_sum = 0;
+                    RR_count = num_top;
+                    for (int j = 0; j < num_top; ++j)
+                    {
+                        RR_sum += RR_intervals[RR_top[j]];
                     }
                 }
                 double RR_average = RR_sum / RR_count;
@@ -608,6 +685,8 @@ static PyObject *_thresholding(PyObject *self,
     }
 
     free(RR_intervals);
+    free(latest_RR);
+    free(previous_same_RR);
 
     Py_DecRef(filtered_ecg_array);
     Py_DecRef(integrated_ecg_array);

@@ -9,6 +9,7 @@
 - `detect_heartbeats` raises a `ValueError` for sampling frequencies of 60 Hz or lower and for non-finite ECG values ([#368](https://github.com/cbrnr/sleepecg/pull/368) by [Clemens Brunner](https://github.com/cbrnr))
 - `extract_features` raises a `ValueError` for unsorted heartbeat times ([#372](https://github.com/cbrnr/sleepecg/pull/372) by [Clemens Brunner](https://github.com/cbrnr))
 - Speed up splitting heartbeats into windows for time domain features ([#379](https://github.com/cbrnr/sleepecg/pull/379) by [Clemens Brunner](https://github.com/cbrnr))
+- Speed up `detect_heartbeats` for irregular heart rates ([#387](https://github.com/cbrnr/sleepecg/pull/387) by [Clemens Brunner](https://github.com/cbrnr))
 - Replace Keras with PyTorch; classifiers are now `GRUClassifier` models, and classifiers saved with Keras can no longer be loaded ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
 - Rename `prepare_data_keras` to `prepare_data`, which returns integer instead of one-hot encoded stages ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
 - `save_classifier` takes the stages mode and mask value from the model, and `load_classifier` no longer has a `silence_tf_messages` parameter ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
