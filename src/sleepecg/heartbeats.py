@@ -26,6 +26,10 @@ except ImportError:
     _available_backends.remove("numba")
 
 
+# cutoff frequencies (in Hz) of the bandpass filter applied before detection
+_BANDPASS_LOW = 5
+_BANDPASS_HIGH = 30
+
 # cache sos-filter created with scipy.signal.butter to reduce runtime
 _sos_filters: dict[float, np.ndarray] = {}
 
@@ -62,10 +66,13 @@ def detect_heartbeats(ecg: np.ndarray, fs: float, backend: str = "c") -> np.ndar
     ----------
     ecg : np.ndarray
         ECG signal. Note that the unit of the data does not matter (the algorithm will
-        return similar results regardless of the scaling of the data).
+        return similar results regardless of the scaling of the data). The signal must
+        not contain non-finite values (NaN or infinity); interpolate or remove them
+        before calling this function.
     fs : float
-        Sampling frequency in Hz. For best results, a sampling frequency of 100 Hz or
-        higher is recommended.
+        Sampling frequency in Hz. Must be higher than 60 Hz (twice the upper cutoff
+        frequency of the bandpass filter). For best results, a sampling frequency of
+        100 Hz or higher is recommended.
     backend : {'c', 'numba', 'python'}
         Which implementation of the squared moving integration and thresholding
         algorithm to use. If available, `'c'` is the fastest implementation, `'numba'`
@@ -97,9 +104,20 @@ def detect_heartbeats(ecg: np.ndarray, fs: float, backend: str = "c") -> np.ndar
         warnings.warn(f"Backend {backend!r} not available, using {fallback!r} instead.")
         backend = fallback
 
+    if not fs > 2 * _BANDPASS_HIGH:
+        raise ValueError(
+            f"Sampling frequency must be higher than {2 * _BANDPASS_HIGH} Hz, got {fs}."
+        )
+
+    ecg = np.asarray(ecg)
     # check for flat data at the beginning to avoid messing up detection thresholds
     if len(ecg) < 2:
         raise ValueError("ECG signal must have more than one sample.")
+    if not np.all(np.isfinite(ecg)):
+        raise ValueError(
+            "ECG signal contains non-finite values (NaN or infinity). Please "
+            "interpolate or remove them before detecting heartbeats."
+        )
     if ecg[1] == ecg[0]:
         idx_nonflat = np.nonzero(ecg != ecg[0])[0]
         if not len(idx_nonflat):
@@ -114,7 +132,7 @@ def detect_heartbeats(ecg: np.ndarray, fs: float, backend: str = "c") -> np.ndar
     except KeyError:
         sos = scipy.signal.butter(
             N=2,
-            Wn=(5, 30),
+            Wn=(_BANDPASS_LOW, _BANDPASS_HIGH),
             btype="bandpass",
             output="sos",
             fs=fs,
@@ -394,8 +412,9 @@ def _thresholding_py(
     # intervals that lie in a certain interval. In the worst case, this requires going
     # back to the very first RR interval. Therefore, all RR intervals are stored. As the
     # algorithm enforces a refractory period, the maximum number of heartbeats is equal
-    # to signal_len / refractory_samples.
-    RR_intervals = np.zeros(signal_len // REFRACTORY_SAMPLES)
+    # to signal_len / refractory_samples (+ 1). RR_intervals is indexed by the number of
+    # peaks found (starting at 2), so two more entries are needed.
+    RR_intervals = np.zeros(signal_len // REFRACTORY_SAMPLES + 2)
 
     # tracking the number of peaks found is required to calculate the average RR
     # intervals correctly during the first 8 beats (also needed for access to

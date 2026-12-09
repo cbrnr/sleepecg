@@ -63,11 +63,22 @@ static PyObject *_squared_moving_integration(PyObject *self,
                                                   NPY_ANYORDER,
                                                   NULL,
                                                   0);
+    if (output_array == NULL)
+    {
+        Py_DecRef(input_array);
+        return NULL;
+    }
     double *output = (double *)PyArray_DATA((PyArrayObject *)output_array);
 
     // create a circular buffer to store values inside integration window
     double *integration_buffer = (double *)calloc(window_length,
                                                   sizeof(double));
+    if (integration_buffer == NULL)
+    {
+        Py_DecRef(output_array);
+        Py_DecRef(input_array);
+        return PyErr_NoMemory();
+    }
 
     double square;
     double sum = 0;
@@ -87,7 +98,7 @@ static PyObject *_squared_moving_integration(PyObject *self,
         sum += square;
     }
 
-    for (int i = window_length_half; i < signal_len; ++i)
+    for (npy_intp i = window_length_half; i < signal_len; ++i)
     {
         output[i - window_length_half] = sum; // write to 'window center'
         sum -= integration_buffer[i % window_length];
@@ -99,7 +110,7 @@ static PyObject *_squared_moving_integration(PyObject *self,
     // the end of the input signal is reached, so the integration window is
     // built down and the last `window_length/2` entries of the output are
     // filled
-    for (int i = (int)signal_len; i < signal_len + window_length_half; ++i)
+    for (npy_intp i = signal_len; i < signal_len + window_length_half; ++i)
     {
         output[i - window_length_half] = sum;
         sum -= integration_buffer[i % window_length];
@@ -167,15 +178,43 @@ static PyObject *_thresholding(PyObject *self,
     double *integrated_ecg = (double *)PyArray_DATA((PyArrayObject *)integrated_ecg_array);
 
     npy_intp signal_len = PyArray_SHAPE((PyArrayObject *)integrated_ecg_array)[0];
+    if (PyArray_SHAPE((PyArrayObject *)filtered_ecg_array)[0] != signal_len)
+    {
+        PyErr_SetString(PyExc_ValueError,
+                        "filtered_ecg and integrated_ecg must have the same length");
+        Py_DecRef(filtered_ecg_array);
+        Py_DecRef(integrated_ecg_array);
+        return NULL;
+    }
+
+    npy_intp REFRACTORY_SAMPLES = (npy_intp)(0.2 * fs); // 200ms
+    npy_intp T_WAVE_WINDOW = (npy_intp)(0.36 * fs);     // 360ms
+    if (REFRACTORY_SAMPLES < 1)
+    {
+        PyErr_SetString(PyExc_ValueError, "fs has to be at least 5 Hz");
+        Py_DecRef(filtered_ecg_array);
+        Py_DecRef(integrated_ecg_array);
+        return NULL;
+    }
+    if (signal_len < 1)
+    {
+        PyErr_SetString(PyExc_ValueError, "signal must not be empty");
+        Py_DecRef(filtered_ecg_array);
+        Py_DecRef(integrated_ecg_array);
+        return NULL;
+    }
 
     PyObject *beat_mask_array = PyArray_ZEROS(1,                                                  // ndim
                                               PyArray_SHAPE((PyArrayObject *)filtered_ecg_array), // shape
                                               NPY_BOOL,                                           // dtype
                                               0);                                                 // C-order
+    if (beat_mask_array == NULL)
+    {
+        Py_DecRef(filtered_ecg_array);
+        Py_DecRef(integrated_ecg_array);
+        return NULL;
+    }
     char *beat_mask = (char *)PyArray_DATA((PyArrayObject *)beat_mask_array);
-
-    int REFRACTORY_SAMPLES = (int)(0.2 * fs); // 200ms
-    int T_WAVE_WINDOW = (int)(0.36 * fs);     // 360ms
 
     // --------------------------------------------------------------------
     // Learning Phase 1
@@ -190,13 +229,18 @@ static PyObject *_thresholding(PyObject *self,
     // respectively. Therefore, SPKF/SPKI are assumed to be the maximum
     // values of the filtered/integrated signal during the learning phase.
     // Accordingly, NPKF/NPKI are initialized to the mean values during the
-    // learning phase.
-    unsigned int learning_phase_samples = (unsigned int)(2 * fs); // 2 seconds
-    double filtered_ecg_maximum = 0;
+    // learning phase. If the signal is shorter than the learning phase, the
+    // whole signal is used.
+    npy_intp learning_phase_samples = (npy_intp)(2 * fs); // 2 seconds
+    if (learning_phase_samples > signal_len)
+    {
+        learning_phase_samples = signal_len;
+    }
+    double filtered_ecg_maximum = filtered_ecg[0];
     double filtered_ecg_sum = 0;
-    double integrated_ecg_maximum = 0;
+    double integrated_ecg_maximum = integrated_ecg[0];
     double integrated_ecg_sum = 0;
-    for (unsigned int i = 0; i < learning_phase_samples; ++i)
+    for (npy_intp i = 0; i < learning_phase_samples; ++i)
     {
         if (filtered_ecg[i] > filtered_ecg_maximum)
         {
@@ -222,14 +266,22 @@ static PyObject *_thresholding(PyObject *self,
     // case, this requires going back to the very first RR interval.
     // Therefore, all RR intervals are stored. As the algorithm enforces a
     // refractory period, the maximum number of heartbeats is equal to
-    // signal_len / refractory_samples.
-    double *RR_intervals = (double *)calloc((int)(signal_len / REFRACTORY_SAMPLES),
+    // signal_len / refractory_samples (+ 1). RR_intervals is indexed by the
+    // number of peaks found (starting at 2), so two more entries are needed.
+    double *RR_intervals = (double *)calloc(signal_len / REFRACTORY_SAMPLES + 2,
                                             sizeof(double));
+    if (RR_intervals == NULL)
+    {
+        Py_DecRef(beat_mask_array);
+        Py_DecRef(filtered_ecg_array);
+        Py_DecRef(integrated_ecg_array);
+        return PyErr_NoMemory();
+    }
 
     // tracking the number of peaks found is required to calculate the
     // average RR intervals correctly during the first 8 beats (also needed
     // for access to RR_intervals)
-    int num_peaks_found = 0;
+    npy_intp num_peaks_found = 0;
 
     double RR_missed_limit;
     double PEAKF;
@@ -246,11 +298,11 @@ static PyObject *_thresholding(PyObject *self,
     char do_searchback = 1;
 
     // initialize, so searchback before any peak has been detected works
-    int peak_index = -REFRACTORY_SAMPLES + 1;
-    int previous_peak_index = -REFRACTORY_SAMPLES + 1;
-    int searchback_start_index = previous_peak_index + REFRACTORY_SAMPLES;
+    npy_intp peak_index = -REFRACTORY_SAMPLES + 1;
+    npy_intp previous_peak_index = -REFRACTORY_SAMPLES + 1;
+    npy_intp searchback_start_index = previous_peak_index + REFRACTORY_SAMPLES;
 
-    int index = 1;
+    npy_intp index = 1;
     while (index < signal_len - 1)
     {
         char signal_peak_found = 0;
@@ -299,9 +351,9 @@ static PyObject *_thresholding(PyObject *self,
                 char found_a_candidate = 0;
 
                 int searchback_divisor = 1 << i; // 2^i
-                int best_searchback_index = searchback_start_index;
+                npy_intp best_searchback_index = searchback_start_index;
                 double best_candidate_amplitude = -1;
-                int searchback_index = best_searchback_index;
+                npy_intp searchback_index = best_searchback_index;
 
                 while (searchback_index < index)
                 {
@@ -402,7 +454,7 @@ static PyObject *_thresholding(PyObject *self,
             // (from Pan & Tompkins, 1985)
             if (RR < T_WAVE_WINDOW)
             {
-                int reverse_index = peak_index;
+                npy_intp reverse_index = peak_index;
                 double max_slope_in_this_peak = -1;
                 while (reverse_index > 0)
                 {
@@ -480,7 +532,7 @@ static PyObject *_thresholding(PyObject *self,
                 double RR_sum = 0;
                 double RR_count = 0;
                 char irregular = 0;
-                for (int i = num_peaks_found; i > 1; --i)
+                for (npy_intp i = num_peaks_found; i > 1; --i)
                 {
                     double RR_n = RR_intervals[i];
                     if (RR_low_limit < RR_n && RR_n < RR_high_limit)
