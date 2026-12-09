@@ -10,7 +10,11 @@ import numpy as np
 import pytest
 
 from sleepecg import compare_heartbeats, detect_heartbeats, read_mitdb
-from sleepecg.io.ecg_readers import ECGRecord, export_ecg_record
+from sleepecg.io.ecg_readers import (
+    _BEAT_ANNOTATION_SYMBOLS,
+    ECGRecord,
+    export_ecg_record,
+)
 
 
 def test_compare_heartbeats():
@@ -51,6 +55,18 @@ def mitdb_234_MLII():
     return next(read_mitdb(records_pattern="234", data_dir=data_dir))
 
 
+def test_beat_annotation_symbols():
+    """Ventricular beats are heartbeats, isolated QRS-like artifacts are not."""
+    assert "V" in _BEAT_ANNOTATION_SYMBOLS
+    assert "|" not in _BEAT_ANNOTATION_SYMBOLS
+    assert not {"+", "~", '"'} & _BEAT_ANNOTATION_SYMBOLS
+
+
+def test_read_mitdb_includes_ventricular_beats(mitdb_234_MLII):
+    """mitdb:234 contains 2700 N, 50 J, and 3 V beats."""
+    assert len(mitdb_234_MLII.annotation) == 2753
+
+
 @pytest.mark.parametrize("backend", ["c", "numba", "python"])
 def test_detect_heartbeats(mitdb_234_MLII, backend):
     """Test heartbeat detection on mitdb:234:MLII."""
@@ -61,6 +77,6 @@ def test_detect_heartbeats(mitdb_234_MLII, backend):
     TP, FP, FN = compare_heartbeats(detection, record.annotation, int(record.fs / 10))
 
     # Changes in the heartbeat detector should not lead to worse results!
-    assert len(TP) >= 2750
-    assert len(FP) <= 3
+    assert len(TP) >= 2753
+    assert len(FP) == 0
     assert len(FN) == 0
