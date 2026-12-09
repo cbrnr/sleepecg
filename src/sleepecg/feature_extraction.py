@@ -10,7 +10,6 @@ import warnings
 from collections.abc import Iterable
 
 import numpy as np
-from scipy.integrate import trapezoid
 from scipy.interpolate import interp1d
 from scipy.signal import periodogram
 
@@ -137,8 +136,11 @@ def _nanpsd(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute power spectral density (PSD) along axis 1, ignoring NaNs.
 
-    For rows containing a fraction of NaNs higher than `max_nans`, the output array
-    `Pxx` is filled with `np.nan`.
+    Each row is cropped to the part between its first and last valid sample, and NaNs
+    within that part are linearly interpolated. The PSD is then estimated with a
+    Hann-windowed periodogram, zero-padded to the row length, so all rows share the
+    same frequencies. For rows containing a fraction of NaNs higher than `max_nans`,
+    the output array `Pxx` is filled with `np.nan`.
 
     Parameters
     ----------
@@ -159,24 +161,24 @@ def _nanpsd(
         One-sided power spectral density of x.
     """
     nfft = x.shape[1]
-    Pxx = np.full((x.shape[0], nfft // 2 + 1), np.nan)
+    f = np.fft.rfftfreq(nfft, d=1 / fs)
+    Pxx = np.full((x.shape[0], len(f)), np.nan)
 
-    nan_fraction = np.mean(np.isnan(x), axis=1)
+    valid = ~np.isnan(x)
+    nan_fraction = 1 - np.mean(valid, axis=1)
 
     # rows without any NaNs
     full_rows_mask = nan_fraction == 0
-    f = np.fft.rfftfreq(nfft, d=1 / fs)
     if full_rows_mask.any():
-        Pxx[full_rows_mask] = periodogram(x=x[full_rows_mask], fs=fs)[1]
+        Pxx[full_rows_mask] = periodogram(x[full_rows_mask], fs=fs, window="hann")[1]
 
-    # remaining rows with less than max_nans NaNs
-    empty_rows_mask = nan_fraction == 1
-    for i in np.where((nan_fraction <= max_nans) & ~(full_rows_mask | empty_rows_mask))[
-        0
-    ]:
-        semi_valid_window = x[i]
-        valid_part = semi_valid_window[~np.isnan(semi_valid_window)]
-        _, Pxx[i] = periodogram(valid_part, fs=fs, window="hann", nfft=nfft)
+    # remaining rows with at most max_nans NaNs
+    partial_rows_mask = (nan_fraction <= max_nans) & ~full_rows_mask & valid.any(axis=1)
+    for i in np.flatnonzero(partial_rows_mask):
+        valid_idx = np.flatnonzero(valid[i])
+        segment_idx = np.arange(valid_idx[0], valid_idx[-1] + 1)
+        segment = np.interp(segment_idx, valid_idx, x[i, valid_idx])
+        Pxx[i] = periodogram(segment, fs=fs, window="hann", nfft=nfft)[1]
 
     return f, Pxx
 
@@ -373,10 +375,11 @@ def _hrv_frequencydomain_features(
     lf_mask = (0.04 < freq) & (freq <= 0.15)
     hf_mask = (0.15 < freq) & (freq <= 0.4)
 
-    total_power = trapezoid(psd[:, total_power_mask], freq[total_power_mask])
-    vlf = trapezoid(psd[:, vlf_mask], freq[vlf_mask])
-    lf = trapezoid(psd[:, lf_mask], freq[lf_mask])
-    hf = trapezoid(psd[:, hf_mask], freq[hf_mask])
+    df = freq[1] - freq[0]
+    total_power = psd[:, total_power_mask].sum(axis=1) * df
+    vlf = psd[:, vlf_mask].sum(axis=1) * df
+    lf = psd[:, lf_mask].sum(axis=1) * df
+    hf = psd[:, hf_mask].sum(axis=1) * df
 
     lf_norm = lf / (lf + hf) * 100
     hf_norm = hf / (lf + hf) * 100

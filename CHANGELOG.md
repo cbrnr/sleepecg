@@ -37,6 +37,8 @@
 - Fix `read_slpdb` crashing for records with empty or no sleep stage annotations ([#377](https://github.com/cbrnr/sleepecg/pull/377) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix frequency domain features being misaligned with sleep stages for some values of `fs_rri_resample`, and crashing when no window is free of missing values ([#378](https://github.com/cbrnr/sleepecg/pull/378) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix bundled classifiers failing to load with Keras 3.16 ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
+- Use a Hann window for all frequency domain features and interpolate gaps instead of joining valid parts ([#389](https://github.com/cbrnr/sleepecg/pull/389) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix VLF, LF, HF, and total power being too low, and VLF always being 0 for 30 s windows ([#389](https://github.com/cbrnr/sleepecg/pull/389) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added
