@@ -175,7 +175,7 @@ def main(name, stages_mode, feature_extraction_params, epochs, weighted):
         "--skip-training", action="store_true", help="evaluate a saved classifier"
     )
     parser.add_argument(
-        "--connections", type=int, default=16, help="parallel downloads (default 16)"
+        "--connections", type=int, default=4, help="parallel downloads (default 4)"
     )
     parser.add_argument("--seed", type=int, default=42, help="random seed")
     parser.add_argument("--cache-dir", default="./features", help="feature cache")
