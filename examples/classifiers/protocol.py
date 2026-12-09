@@ -8,14 +8,17 @@ Classifiers are trained on the MESA training set, evaluated on the MESA validati
 (for model development), and tested on SHHS (for reporting). The splits are fixed in
 `splits.json` (see `make_splits.py`).
 
-Extracted features are cached in `--cache-dir`, keyed by split and feature extraction
-parameters, so that only the first run has to read and process records. Delete the
-cache after changing the feature extraction code.
+Subject data and annotations of a split are downloaded from NSRR with parallel
+connections; files that were already downloaded are skipped. Extracted features are
+cached in `--cache-dir`, keyed by split and feature extraction parameters, so that only
+the first run has to read and process records. Delete the cache after changing the
+feature extraction code.
 """
 
 import argparse
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from getpass import getpass
 from pathlib import Path
 
@@ -34,31 +37,74 @@ from sleepecg import (
     save_classifier,
     set_nsrr_token,
 )
+from sleepecg.config import get_config_value
+from sleepecg.io.nsrr import _download_nsrr_file, _get_nsrr_url, _list_nsrr
 from sleepecg.models import GRUClassifier
 from sleepecg.utils import _STAGE_NAMES
 
 SPLITS = json.loads((Path(__file__).parent / "splits.json").read_text())
 
 
-def read_split(split, offline):
-    """Read all records of a split."""
+def download_split(split, connections):
+    """Download subject data and annotations of a split with parallel connections.
+
+    The readers list NSRR folders and verify subject data files for every record they
+    read, so this lists each folder only once and downloads files in parallel.
+    """
+    db_slug = "mesa" if split.startswith("mesa") else "shhs"
+    prefix = "mesa-sleep-" if db_slug == "mesa" else ""
+    record_ids = {prefix + record_id for record_id in SPLITS[split]}
+
+    subject_data_pattern = (
+        "mesa-sleep-dataset-*.csv" if db_slug == "mesa" else "shhs?-dataset-*.csv"
+    )
+    files = _list_nsrr(db_slug, "datasets", subject_data_pattern, shallow=True)
+    for folder, suffix in (
+        ("polysomnography/annotations-events-nsrr", "-nsrr.xml"),
+        ("polysomnography/annotations-rpoints", "-rpoint.csv"),
+    ):
+        files += [
+            (path, checksum)
+            for path, checksum in _list_nsrr(
+                db_slug, folder, f"*{suffix}", shallow=db_slug == "mesa"
+            )
+            if Path(path).name.removesuffix(suffix) in record_ids
+        ]
+
+    db_dir = Path(get_config_value("data_dir")).expanduser() / db_slug
+    url = _get_nsrr_url(db_slug)
+    with ThreadPoolExecutor(connections) as pool:
+        futures = [
+            pool.submit(_download_nsrr_file, url + path, db_dir / path, checksum)
+            for path, checksum in files
+        ]
+        for future in tqdm(
+            as_completed(futures), total=len(futures), desc=f"Downloading {split}"
+        ):
+            future.result()
+
+
+def read_split(split):
+    """Read all records of a split from local files."""
     reader = read_mesa if split.startswith("mesa") else read_shhs
     for record_id in tqdm(SPLITS[split], desc=f"Reading {split}"):
-        yield from reader(record_id, offline=offline)
+        yield from reader(record_id, offline=True)
 
 
-def load_features(split, feature_extraction_params, offline, cache_dir):
+def load_features(split, feature_extraction_params, args):
     """Extract features of a split, or load them from the cache."""
     key = json.dumps([SPLITS[split], feature_extraction_params], sort_keys=True)
     digest = hashlib.sha256(key.encode()).hexdigest()[:12]
-    cache_file = Path(cache_dir) / f"{split}-{digest}.npz"
+    cache_file = Path(args.cache_dir) / f"{split}-{digest}.npz"
 
     if cache_file.exists():
         data = np.load(cache_file)
         splits = np.cumsum(data["lengths"])[:-1]
         return np.split(data["features"], splits), np.split(data["stages"], splits)
 
-    records = list(read_split(split, offline))
+    if not args.offline:
+        download_split(split, args.connections)
+    records = list(read_split(split))
     features, stages, _ = extract_features(
         tqdm(records, desc=f"Extracting features ({split})"),
         **feature_extraction_params,
@@ -128,6 +174,9 @@ def main(name, stages_mode, feature_extraction_params, epochs, weighted):
     parser.add_argument(
         "--skip-training", action="store_true", help="evaluate a saved classifier"
     )
+    parser.add_argument(
+        "--connections", type=int, default=16, help="parallel downloads (default 16)"
+    )
     parser.add_argument("--seed", type=int, default=42, help="random seed")
     parser.add_argument("--cache-dir", default="./features", help="feature cache")
     parser.add_argument("--classifiers-dir", default="./classifiers")
@@ -139,9 +188,7 @@ def main(name, stages_mode, feature_extraction_params, epochs, weighted):
 
     if not args.skip_training:
         print(f"‣  Training {name}...")
-        features, stages = load_features(
-            "mesa_train", feature_extraction_params, args.offline, args.cache_dir
-        )
+        features, stages = load_features("mesa_train", feature_extraction_params, args)
         x, y, sample_weight = prepare_data(features, stages, stages_mode)
         print_class_balance(y, stages_mode)
 
@@ -154,9 +201,7 @@ def main(name, stages_mode, feature_extraction_params, epochs, weighted):
     results = {"name": name, "seed": args.seed}
     for split in ("mesa_validation", "shhs_test"):
         print(f"‣  Evaluating {name} on {split}...")
-        features, stages = load_features(
-            split, clf.feature_extraction_params, args.offline, args.cache_dir
-        )
+        features, stages = load_features(split, clf.feature_extraction_params, args)
         x, y, _ = prepare_data(features, stages, clf.stages_mode)
         proba = clf.model.predict(x)
         evaluate(y, proba, clf.stages_mode)
