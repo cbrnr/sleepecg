@@ -15,6 +15,7 @@ import pytest
 from edfio import Edf, EdfSignal
 
 from sleepecg import SleepStage, read_capslpdb
+from sleepecg.heartbeats import _DETECTOR_VERSION
 from sleepecg.io.capslpdb import (
     _get_capslpdb_ecg,
     _parse_capslpdb_annotation,
@@ -234,13 +235,20 @@ def test_read_capslpdb_rebases_heartbeats(monkeypatch, tmp_path):
         (db_dir / "preprocessed/heartbeats/record.json").read_text(encoding="utf-8")
     )
     assert metadata == {
+        "detector_version": _DETECTOR_VERSION,
         "recording_start_time": "22:00:00",
         "recording_duration": 120.0,
     }
 
 
-def test_read_capslpdb_cached_does_not_download_or_read_edf(monkeypatch, tmp_path):
-    """Use cached heartbeat and recording data without accessing an EDF."""
+@pytest.mark.parametrize("stale", [False, True])
+def test_read_capslpdb_cached_does_not_download_or_read_edf(
+    monkeypatch, tmp_path, stale
+):
+    """Use cached heartbeat and recording data without accessing an EDF.
+
+    Cached heartbeats from an older detector version are used with a warning.
+    """
     db_dir = tmp_path / "capslpdb"
     heartbeats_dir = db_dir / "preprocessed/heartbeats"
     heartbeats_dir.mkdir(parents=True)
@@ -248,6 +256,7 @@ def test_read_capslpdb_cached_does_not_download_or_read_edf(monkeypatch, tmp_pat
     (heartbeats_dir / "record.json").write_text(
         json.dumps(
             {
+                "detector_version": 0 if stale else _DETECTOR_VERSION,
                 "recording_start_time": "22:00:00",
                 "recording_duration": 120.0,
             }
@@ -276,13 +285,16 @@ def test_read_capslpdb_cached_does_not_download_or_read_edf(monkeypatch, tmp_pat
         lambda *args, **kwargs: pytest.fail("cached mode must not read an EDF"),
     )
 
-    record = next(
-        read_capslpdb(
-            records_pattern="record",
-            heartbeats_source="cached",
-            data_dir=tmp_path,
-        )
+    records = read_capslpdb(
+        records_pattern="record",
+        heartbeats_source="cached",
+        data_dir=tmp_path,
     )
+    if stale:
+        with pytest.warns(RuntimeWarning, match="older version"):
+            record = next(records)
+    else:
+        record = next(records)
 
     assert not (db_dir / "record.edf").exists()
     assert record.recording_start_time == datetime.time(22, 0, 30)
