@@ -8,6 +8,9 @@
 - `detect_heartbeats` raises a `ValueError` for sampling frequencies of 60 Hz or lower and for non-finite ECG values ([#368](https://github.com/cbrnr/sleepecg/pull/368) by [Clemens Brunner](https://github.com/cbrnr))
 - `extract_features` raises a `ValueError` for unsorted heartbeat times ([#372](https://github.com/cbrnr/sleepecg/pull/372) by [Clemens Brunner](https://github.com/cbrnr))
 - Speed up splitting heartbeats into windows for time domain features ([#379](https://github.com/cbrnr/sleepecg/pull/379) by [Clemens Brunner](https://github.com/cbrnr))
+- Replace Keras with PyTorch; classifiers are now `GRUClassifier` models, and classifiers saved with Keras can no longer be loaded ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
+- Rename `prepare_data_keras` to `prepare_data`, which returns integer instead of one-hot encoded stages ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
+- `save_classifier` takes the stages mode and mask value from the model, and `load_classifier` no longer has a `silence_tf_messages` parameter ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
 
 ### Fixed
 - Fix `pNN50` and `pNN20` being too low when windows contain different numbers of RR intervals ([#347](https://github.com/cbrnr/sleepecg/issues/347) by [Clemens Brunner](https://github.com/cbrnr))
@@ -23,7 +26,6 @@
 - Count samples predicted as `UNDEFINED` as errors in `evaluate`, and never predict `UNDEFINED` in `stage` ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `evaluate` warning for classes without samples ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix class weights and one-hot encoding in `prepare_data_keras` for `UNDEFINED` samples and missing classes ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
-- Restore only `TF_CPP_MIN_LOG_LEVEL` instead of the whole environment in `load_classifier` ([#371](https://github.com/cbrnr/sleepecg/pull/371) by [Clemens Brunner](https://github.com/cbrnr))
 - Sort heartbeat times read from SHHS R-point annotations in `read_shhs` ([#372](https://github.com/cbrnr/sleepecg/pull/372) by [Clemens Brunner](https://github.com/cbrnr))
 - Skip records without an EDF file instead of aborting in `read_mesa` and `read_shhs` with `heartbeats_source="ecg"` ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `read_mesa` and `read_shhs` failing for records missing from the subject data file ([#373](https://github.com/cbrnr/sleepecg/pull/373) by [Clemens Brunner](https://github.com/cbrnr))
@@ -33,6 +35,7 @@
 - Place NSRR sleep stages at their start times and treat unknown stages as `UNDEFINED` in `read_mesa` and `read_shhs` ([#376](https://github.com/cbrnr/sleepecg/pull/376) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `read_slpdb` crashing for records with empty or no sleep stage annotations ([#377](https://github.com/cbrnr/sleepecg/pull/377) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix frequency domain features being misaligned with sleep stages for some values of `fs_rri_resample`, and crashing when no window is free of missing values ([#378](https://github.com/cbrnr/sleepecg/pull/378) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix bundled classifiers failing to load with Keras 3.16 ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added

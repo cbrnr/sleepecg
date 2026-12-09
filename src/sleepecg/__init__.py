@@ -7,7 +7,7 @@ from sleepecg.classification import (
     evaluate,
     list_classifiers,
     load_classifier,
-    prepare_data_keras,
+    prepare_data,
     print_class_balance,
     save_classifier,
     stage,
