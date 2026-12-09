@@ -793,6 +793,8 @@ def read_shhs(
                 skiprows=1,
                 usecols=19,
             )
+            # R-points are not guaranteed to be sorted (as in MESA)
+            heartbeat_times.sort()
         elif heartbeats_source == "cached":
             if not heartbeats_file.is_file():
                 print(f"Skipping {record_id} due to missing cached heartbeats.")

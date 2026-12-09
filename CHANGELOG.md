@@ -6,6 +6,7 @@
 - Raise minimum version of wfdb to 6.0.0 and use its new `read_record` and `read_annotations` API ([#367](https://github.com/cbrnr/sleepecg/pull/367) by [Clemens Brunner](https://github.com/cbrnr))
 - `rri_similarity` requires the keyword argument `fs` and returns the RMSE in seconds ([#366](https://github.com/cbrnr/sleepecg/pull/366) by [Clemens Brunner](https://github.com/cbrnr))
 - `detect_heartbeats` raises a `ValueError` for sampling frequencies of 60 Hz or lower and for non-finite ECG values ([#368](https://github.com/cbrnr/sleepecg/pull/368) by [Clemens Brunner](https://github.com/cbrnr))
+- `extract_features` raises a `ValueError` for unsorted heartbeat times ([#372](https://github.com/cbrnr/sleepecg/pull/372) by [Clemens Brunner](https://github.com/cbrnr))
 
 ### Fixed
 - Fix `pNN50` and `pNN20` being too low when windows contain different numbers of RR intervals ([#347](https://github.com/cbrnr/sleepecg/issues/347) by [Clemens Brunner](https://github.com/cbrnr))
@@ -22,6 +23,7 @@
 - Fix `evaluate` warning for classes without samples ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix class weights and one-hot encoding in `prepare_data_keras` for `UNDEFINED` samples and missing classes ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
 - Restore only `TF_CPP_MIN_LOG_LEVEL` instead of the whole environment in `load_classifier` ([#371](https://github.com/cbrnr/sleepecg/pull/371) by [Clemens Brunner](https://github.com/cbrnr))
+- Sort heartbeat times read from SHHS R-point annotations in `read_shhs` ([#372](https://github.com/cbrnr/sleepecg/pull/372) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added
