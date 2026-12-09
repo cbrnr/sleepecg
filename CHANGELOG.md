@@ -21,6 +21,7 @@
 - Count samples predicted as `UNDEFINED` as errors in `evaluate`, and never predict `UNDEFINED` in `stage` ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `evaluate` warning for classes without samples ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix class weights and one-hot encoding in `prepare_data_keras` for `UNDEFINED` samples and missing classes ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
+- Restore only `TF_CPP_MIN_LOG_LEVEL` instead of the whole environment in `load_classifier` ([#371](https://github.com/cbrnr/sleepecg/pull/371) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added

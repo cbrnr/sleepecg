@@ -9,6 +9,7 @@ import os
 import numpy as np
 import pytest
 
+import sleepecg.classification
 from sleepecg.classification import (
     _cohen_kappa,
     _confusion_matrix,
@@ -286,3 +287,27 @@ def test_save_and_load_classifier_roundtrip(tmp_path):
 
     x = np.random.default_rng(0).standard_normal((1, 5, 3)).astype("float32")
     assert clf.model.predict(x, verbose=0).shape == (1, 5, 2)
+
+
+@pytest.mark.parametrize("log_level", [None, "1"])
+def test_load_classifier_restores_tf_log_level(monkeypatch, log_level):
+    """Only `TF_CPP_MIN_LOG_LEVEL` is restored; other variables are left alone."""
+    if log_level is None:
+        monkeypatch.delenv("TF_CPP_MIN_LOG_LEVEL", raising=False)
+    else:
+        monkeypatch.setenv("TF_CPP_MIN_LOG_LEVEL", log_level)
+    monkeypatch.delenv("SLEEPECG_TEST_VARIABLE", raising=False)
+
+    import_keras = sleepecg.classification._import_keras
+
+    def _import_keras_and_set_variable():
+        os.environ["SLEEPECG_TEST_VARIABLE"] = "1"  # simulate a concurrent change
+        return import_keras()
+
+    monkeypatch.setattr(
+        sleepecg.classification, "_import_keras", _import_keras_and_set_variable
+    )
+    load_classifier("ws-gru-mesa", "SleepECG", silence_tf_messages=True)
+
+    assert os.environ.get("TF_CPP_MIN_LOG_LEVEL") == log_level
+    assert os.environ["SLEEPECG_TEST_VARIABLE"] == "1"
