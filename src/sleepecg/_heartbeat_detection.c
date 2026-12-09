@@ -293,8 +293,10 @@ static PyObject *_thresholding(PyObject *self,
     double RR_high_limit = 0.0;
     double PEAKI = 0.0;
 
-    // in case a searchback was unsuccessful, no new searchback will be
-    // performed until another signal peak has been found regularly
+    // If the peak found by a searchback is rejected as a T wave, no new
+    // searchback is performed (it would find the same peak again) until the
+    // next signal peak has been found. A searchback that finds no candidate
+    // at all does not disable searchback.
     char do_searchback = 1;
 
     // initialize, so searchback before any peak has been detected works
@@ -330,10 +332,15 @@ static PyObject *_thresholding(PyObject *self,
         //   found during searchback. Since a searchback is triggered
         //   because (physiologically) there has to be a heartbeat during
         //   the searchback interval, this implementation repeats the
-        //   process with further reduced thresholds. Up to 16 searchback
+        //   process with further reduced thresholds. Up to 15 searchback
         //   runs are performed, each time the thresholds are further
-        //   reduced by 1/2. A hard limit of 16 runs avoids an endless loop
-        //   in case there's really just noise.
+        //   reduced by 1/2. A hard limit of 15 runs avoids an endless loop
+        //   in case there's really just noise. If no candidate is found at
+        //   all, a searchback is triggered again at the next sample
+        //   (scanning only the new samples) and regular detection is
+        //   skipped until a peak is found. This finds heartbeats with an
+        //   amplitude below the regular thresholds, e.g. after a loss of
+        //   signal.
         // - Since the criterion for triggering a searchback is based on
         //   the average RR interval, in the original form this could only
         //   happen after at least two detected heartbeats. An
@@ -394,8 +401,10 @@ static PyObject *_thresholding(PyObject *self,
                     signal_peak_found = 1;
                     peak_index = best_searchback_index;
 
-                    // don't perform a searchback until the next signal
-                    // peak has been found to avoid endless loops
+                    // If this peak is rejected as a T wave, don't perform
+                    // another searchback (which would find it again) until
+                    // the next signal peak has been found. Otherwise, a
+                    // signal peak re-enables searchback below.
                     do_searchback = 0;
                     break;
                 }
@@ -566,6 +575,11 @@ static PyObject *_thresholding(PyObject *self,
                     // "For irregular heart rates, the first threshold of
                     // each set is reduced by half so as to increase the
                     // detection sensitivity and to avoid missing beats."
+                    // Note that the halved thresholds are replaced at the
+                    // next noise or signal peak (usually the first peak
+                    // after the refractory period). Keeping them halved for
+                    // longer lets T waves and noise through, which in turn
+                    // keeps the heart rate irregular.
                     threshold_F1 /= 2;
                     threshold_I1 /= 2;
                 }
