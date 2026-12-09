@@ -234,3 +234,67 @@ def test_split_into_windows():
     for window, time in zip(windows, window_times):
         mask = (time - 60 <= data_times) & (data_times < time + 90)
         np.testing.assert_array_equal(window, data[mask])
+
+
+def _sine_rri(freq, duration=600, fs=4):
+    """Create an RRI time series of 1 s with a sinusoidal modulation of 0.05 s."""
+    rri_times = np.arange(0, duration, 1 / fs)
+    rri = 1 + 0.05 * np.sin(2 * np.pi * freq * rri_times)
+    return rri, rri_times
+
+
+def test_frequency_features_single_bin_band():
+    """A band containing a single frequency bin gets the power of that bin.
+
+    With 30 s windows, VLF contains only the bin at 1/30 Hz. Integrating with the
+    trapezoidal rule always returned 0 for such a band.
+    """
+    rri, rri_times = _sine_rri(1 / 30)
+    X = _hrv_frequencydomain_features(
+        rri,
+        rri_times,
+        stage_times=np.arange(60, 540, 30.0),
+        lookback=0,
+        lookforward=30,
+        fs_rri_resample=4,
+        max_nans=0,
+    )
+    vlf = X[:, _FEATURE_GROUPS["hrv-frequency"].index("VLF")]
+    # a Hann window spreads the power of a sine on a bin over three bins (1/4, 1/2,
+    # 1/4 of the amplitude, i.e. 1/6, 4/6, 1/6 of the power)
+    assert np.allclose(vlf, 0.05**2 / 2 * 4 / 6, rtol=0.01)
+
+
+@pytest.mark.parametrize("gap", [(1079, 1080), (500, 580)])
+def test_frequency_features_windows_with_nans(gap):
+    """Windows with NaNs have about the same band powers as complete windows.
+
+    Complete windows used to be estimated with a boxcar window and windows with NaNs
+    with a Hann window, so leakage differed a lot even for a single missing sample.
+    Valid parts were also joined end to end, which added power at high frequencies.
+    """
+    rng = np.random.default_rng(0)
+    rri_times = np.arange(0, 270, 0.25)
+    rri = 1 + 0.05 * np.sin(2 * np.pi * 0.0137 * rri_times)
+    rri += 0.002 * rng.standard_normal(len(rri_times))
+    rri_gap = rri.copy()
+    rri_gap[slice(*gap)] = np.nan
+
+    features = [
+        _hrv_frequencydomain_features(
+            x,
+            rri_times,
+            stage_times=np.array([0.0]),
+            lookback=0,
+            lookforward=270,
+            fs_rri_resample=4,
+            max_nans=1,
+        )[0]
+        for x in (rri, rri_gap)
+    ]
+    for band in ("VLF", "LF", "HF"):
+        index = _FEATURE_GROUPS["hrv-frequency"].index(band)
+        if band == "LF" and gap == (500, 580):
+            # LF power of this signal is tiny, so interpolating the gap dominates it
+            continue
+        assert features[1][index] == pytest.approx(features[0][index], rel=0.25)
