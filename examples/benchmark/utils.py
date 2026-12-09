@@ -66,9 +66,9 @@ def detector_dispatch(ecg: np.ndarray, fs: float, detector: str) -> np.ndarray:
         Indices of detected heartbeats.
     """
     if detector == "mne":
-        import mne
+        from mne.preprocessing.ecg import qrs_detector
 
-        detection = mne.preprocessing.ecg.qrs_detector(fs, ecg, verbose=False)
+        detection = qrs_detector(fs, ecg, verbose=False)
     elif detector == "wfdb-xqrs":
         import wfdb.processing
 
