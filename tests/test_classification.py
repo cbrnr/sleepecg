@@ -10,9 +10,13 @@ import numpy as np
 import pytest
 
 from sleepecg.classification import (
+    _cohen_kappa,
+    _confusion_matrix,
     _merge_sleep_stages,
     _pad_sequences,
+    _predicted_stages,
     _to_categorical,
+    evaluate,
     load_classifier,
     prepare_data_keras,
     save_classifier,
@@ -59,6 +63,12 @@ def test_to_categorical():
     assert np.array_equal(onehot, [[[1, 0, 0], [0, 0, 1]], [[0, 1, 0], [1, 0, 0]]])
 
 
+def test_to_categorical_num_classes():
+    """An explicit number of classes adds columns for labels that don't occur."""
+    onehot = _to_categorical(np.array([0, 1]), num_classes=4)
+    assert np.array_equal(onehot, [[1, 0, 0, 0], [0, 1, 0, 0]])
+
+
 def test_prepare_data_keras():
     """Pad, mask, one-hot encode, and compute sample weights for training data."""
     features = [
@@ -81,6 +91,93 @@ def test_prepare_data_keras():
 
     # non-finite feature values are also replaced with mask_value
     assert np.array_equal(features_padded[0, 2], [-1, 6.0])
+
+    # balanced class weights n_samples / (n_classes * bincount): 4 defined samples with
+    # NREM: 2, REM: 1, WAKE: 1; padding (UNDEFINED) gets a weight of 0
+    assert np.allclose(sample_weight, [[4 / 3, 2 / 3, 2 / 3], [0, 0, 4 / 3]])
+
+
+def test_prepare_data_keras_missing_class():
+    """The one-hot width depends on the stages mode, not on the classes present."""
+    stages = [np.array([5, 2, 2])]  # WAKE, N2, N2 (no REM)
+    _, stages_onehot, sample_weight = prepare_data_keras(
+        [np.zeros((3, 2))], stages, "wake-rem-nrem"
+    )
+    assert stages_onehot.shape == (1, 3, 4)
+    assert np.all(np.isfinite(sample_weight))
+    assert np.allclose(sample_weight, [[1, 0.5, 0.5]])
+
+
+def test_predicted_stages():
+    """UNDEFINED is never predicted, even if it is the most probable class."""
+    proba = np.array([[0.7, 0.1, 0.2], [0.1, 0.6, 0.3]])
+    assert np.array_equal(_predicted_stages(proba), [2, 1])
+
+
+def test_confusion_matrix():
+    """Rows are true labels, columns are predicted labels."""
+    confmat = _confusion_matrix(
+        np.array([0, 1, 1, 2, 2, 2]), np.array([0, 1, 2, 2, 2, 0]), 3
+    )
+    assert np.array_equal(confmat, [[1, 0, 0], [0, 1, 1], [1, 0, 2]])
+
+
+def test_cohen_kappa():
+    """Kappa matches a hand-computed value.
+
+    Observed agreement is 35 / 50 = 0.7, chance agreement is (30 * 25 + 20 * 25) / 50**2
+    = 0.5, so kappa = (0.7 - 0.5) / (1 - 0.5) = 0.4.
+    """
+    assert np.isclose(_cohen_kappa(np.array([[20, 5], [10, 15]])), 0.4)
+    assert np.isclose(_cohen_kappa(np.array([[10, 0], [0, 5]])), 1)
+
+
+def test_evaluate(capsys):
+    """Accuracy, kappa, precision, recall, and F1 match hand-computed values."""
+    # true WAKE: 20 (15 correct), true SLEEP: 30 (25 correct); padding is ignored
+    stages_true = np.array([[0] * 7 + [1] * 30 + [2] * 20])
+    stages_pred = np.array(
+        [[0] * 3 + [2] * 4 + [1] * 25 + [2] * 5 + [1] * 5 + [2] * 15]
+    )
+    confmat, stage_names = evaluate(stages_true, stages_pred, "wake-sleep")
+
+    assert stage_names == ["SLEEP", "WAKE"]
+    assert np.array_equal(confmat, [[3, 0, 4], [0, 25, 5], [0, 5, 15]])
+    out = capsys.readouterr().out
+    assert "Accuracy: 0.8000" in out
+    # kappa = (0.8 - (30 * 30 + 20 * 20) / 50**2) / (1 - 0.52) = 0.5833
+    assert "Cohen's kappa: 0.5833" in out
+    # precision, recall, and F1 are 25 / 30 for SLEEP and 15 / 20 for WAKE
+    assert "SLEEP       0.83      0.83      0.83         30" in out
+    assert " WAKE       0.75      0.75      0.75         20" in out
+
+
+def test_evaluate_predicted_undefined(capsys):
+    """Predicting UNDEFINED for a defined stage counts as an error."""
+    stages_true = np.array([[1, 1, 2, 2]])
+    stages_pred = np.array([[1, 0, 2, 2]])
+    evaluate(stages_true, stages_pred, "wake-sleep")
+    out = capsys.readouterr().out
+    assert "Samples predicted as UNDEFINED: 1" in out
+    assert "Accuracy: 0.7500" in out
+    assert "SLEEP       1.00      0.50      0.67          2" in out
+
+
+def test_evaluate_probabilities(capsys):
+    """Class probabilities are converted to the most probable defined stage."""
+    stages_true = _to_categorical(np.array([[1, 2]]), 3)
+    stages_pred = np.array([[[0.9, 0.08, 0.02], [0.1, 0.2, 0.7]]])
+    confmat, _ = evaluate(stages_true, stages_pred, "wake-sleep")
+    assert np.array_equal(confmat, [[0, 0, 0], [0, 1, 0], [0, 0, 1]])
+    assert "Accuracy: 1.0000" in capsys.readouterr().out
+
+
+def test_evaluate_missing_class(capsys):
+    """Classes without samples get nan metrics without warnings."""
+    evaluate(np.array([[1, 1, 1]]), np.array([[1, 1, 1]]), "wake-rem-nrem")
+    out = capsys.readouterr().out
+    assert "Accuracy: 1.0000" in out
+    assert "  REM        nan       nan       nan          0" in out
 
 
 @pytest.mark.parametrize(

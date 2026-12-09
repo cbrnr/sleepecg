@@ -63,11 +63,20 @@ def _pad_sequences(
     return padded
 
 
-def _to_categorical(y: np.ndarray) -> np.ndarray:
-    """One-hot encode integer labels; the number of classes is `y.max() + 1`."""
+def _to_categorical(y: np.ndarray, num_classes: int | None = None) -> np.ndarray:
+    """One-hot encode integer labels.
+
+    If `num_classes` is `None`, the number of classes is `y.max() + 1`.
+    """
     y = np.asarray(y, dtype=np.int64)
-    num_classes = int(np.max(y)) + 1
+    if num_classes is None:
+        num_classes = int(np.max(y)) + 1
     return np.eye(num_classes, dtype="float32")[y]
+
+
+def _predicted_stages(stages_proba: np.ndarray) -> np.ndarray:
+    """Return the most probable defined stage (never `SleepStage.UNDEFINED`)."""
+    return stages_proba[..., 1:].argmax(-1) + 1
 
 
 def prepare_data_keras(
@@ -87,7 +96,9 @@ def prepare_data_keras(
       `SleepStage.UNDEFINED` (i.e `0`) is used for stages.
     - One-hot encode stages.
     - Calculate sample weights with class weights taken as `n_samples /
-      (n_classes * np.bincount(y))`.
+      (n_classes * np.bincount(y))`, where only samples with a defined stage are
+      counted. Samples of `SleepStage.UNDEFINED` (and classes without samples) get a
+      weight of `0`.
 
     Parameters
     ----------
@@ -118,18 +129,25 @@ def prepare_data_keras(
     sample_weight : np.ndarray
         A 2D array of shape `(n_records, max_n_samples)`.
     """
+    n_classes = len(_STAGE_NAMES[stages_mode])
     stages_merged = _merge_sleep_stages(stages, stages_mode)
     stages_padded = _pad_sequences(stages_merged, value=SleepStage.UNDEFINED)
-    stages_padded_onehot = _to_categorical(stages_padded)
+    stages_padded_onehot = _to_categorical(stages_padded, n_classes + 1)
 
     features_padded = _pad_sequences(features, dtype=float, value=mask_value)
     features_padded[stages_padded == SleepStage.UNDEFINED, :] = mask_value
     features_padded[~np.isfinite(features_padded)] = mask_value
 
-    stage_counts = stages_padded_onehot.sum(0).sum(0)
-    # samples corresponding to SleepStage.UNDEFINED are ignored, so their count
-    # shouldn't influence the class weights -> slice with [1:]
-    class_weight = np.sum(stage_counts[1:]) / stage_counts
+    # samples corresponding to SleepStage.UNDEFINED are ignored, so they get a weight
+    # of 0 and their count doesn't influence the other class weights
+    stage_counts = np.bincount(stages_padded.ravel(), minlength=n_classes + 1)[1:]
+    class_weight = np.zeros(n_classes + 1)
+    np.divide(
+        stage_counts.sum(),
+        n_classes * stage_counts,
+        out=class_weight[1:],
+        where=stage_counts > 0,
+    )
     sample_weight = class_weight[stages_padded]
 
     return features_padded, stages_padded_onehot, sample_weight
@@ -471,7 +489,9 @@ def evaluate(
     stages_pred : np.ndarray
         The predicted sleep stages as a 2D array of shape `(n_records, n_samples)`
         containing integer class labels, or a 3D array of shape
-        `(n_records, n_samples, n_classes)` containing one-hot encoded class labels.
+        `(n_records, n_samples, n_classes)` containing one-hot encoded class labels or
+        class probabilities. For a 3D array, the most probable stage other than
+        `SleepStage.UNDEFINED` is used.
     stages_mode : str
         Identifier of the grouping mode. Can be any of `'wake-sleep'`,
         `'wake-rem-nrem'`, `'wake-rem-light-n3'`, `'wake-rem-n1-n2-n3'`.
@@ -485,37 +505,49 @@ def evaluate(
         Confusion matrix.
     stage_names : list[str]
         Sleep stage names.
+
+    Notes
+    -----
+    Samples whose annotated stage is `SleepStage.UNDEFINED` are ignored. Samples with a
+    defined annotated stage but predicted as `SleepStage.UNDEFINED` count as errors in
+    accuracy, Cohen's kappa, and recall. Metrics of classes without samples are `nan`.
     """
     stage_names = _STAGE_NAMES[stages_mode]
 
     if stages_true.ndim == 3:
         stages_true = stages_true.argmax(2)
     if stages_pred.ndim == 3:
-        stages_pred = stages_pred.argmax(2)
+        stages_pred = _predicted_stages(stages_pred)
 
     confmat_full = _confusion_matrix(
         stages_true.ravel(),
         stages_pred.ravel(),
         len(stage_names) + 1,
     )
+    # samples without a defined true stage are ignored, but predicting UNDEFINED for a
+    # sample with a defined stage counts as an error
+    confmat_defined = confmat_full.copy()
+    confmat_defined[0] = 0
     confmat = confmat_full[1:, 1:]
+    n_pred_undefined = confmat_defined[:, 0].sum()
 
     print(f"Confusion matrix ({stages_mode.upper()}):")
     if show_undefined:
         print(confmat_full)
     else:
         print(confmat)
+    if n_pred_undefined > 0:
+        print(f"Samples predicted as UNDEFINED: {n_pred_undefined}")
 
-    kappa = _cohen_kappa(confmat)
-
-    acc = confmat.trace() / confmat.sum()
-    tp = np.diag(confmat)
-    fp = confmat.sum(1) - tp
-    fn = confmat.sum(0) - tp
-    precision = tp / (tp + fn)
-    recall = tp / (tp + fp)
-    f1 = 2 / (recall**-1 + precision**-1)
-    support = confmat.sum(1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        kappa = _cohen_kappa(confmat_defined)
+        tp = np.diag(confmat)
+        support = confmat_defined.sum(1)[1:]
+        n_predicted = confmat.sum(0)
+        acc = tp.sum() / support.sum()
+        precision = tp / n_predicted
+        recall = tp / support
+        f1 = 2 * tp / (support + n_predicted)
 
     print(f"Accuracy: {acc:.4f}")
     print(f"Cohen's kappa: {kappa:.4f}")
@@ -549,7 +581,8 @@ def stage(
     return_mode : str, optional
         If `'int'`, return the predicted sleep stages as a 1D array of integers. If
         `'prob'`, return a 2D array of probabilities. If `'str'`, return a 1D array of
-        strings.
+        strings. Predicted stages (`'int'` and `'str'`) are never
+        `SleepStage.UNDEFINED`.
 
     Returns
     -------
@@ -574,7 +607,7 @@ def stage(
     if clf.model_type == "keras":
         features[~np.isfinite(features)] = clf.mask_value
         stages_pred_proba: np.ndarray = clf.model.predict(features[np.newaxis, ...])[0]
-        stages_pred: np.ndarray = stages_pred_proba.argmax(-1)
+        stages_pred = _predicted_stages(stages_pred_proba)
     else:
         raise ValueError(f"Staging with model of type {type(clf)} is not supported")
 

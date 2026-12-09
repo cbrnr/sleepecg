@@ -18,6 +18,9 @@
 - Fix `rri_similarity` resampling in samples instead of seconds ([#366](https://github.com/cbrnr/sleepecg/pull/366) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix out-of-bounds reads in the C backend of `detect_heartbeats` for signals shorter than two seconds ([#368](https://github.com/cbrnr/sleepecg/pull/368) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix how `detect_heartbeats` updates its signal peak estimates after a searchback and for rejected T waves ([#369](https://github.com/cbrnr/sleepecg/pull/369) by [Clemens Brunner](https://github.com/cbrnr))
+- Count samples predicted as `UNDEFINED` as errors in `evaluate`, and never predict `UNDEFINED` in `stage` ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix `evaluate` warning for classes without samples ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix class weights and one-hot encoding in `prepare_data_keras` for `UNDEFINED` samples and missing classes ([#370](https://github.com/cbrnr/sleepecg/pull/370) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [0.6.0] - 2026-10-07
 ### Added
