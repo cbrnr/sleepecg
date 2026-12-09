@@ -9,7 +9,8 @@ Classifiers are trained on the MESA training set, evaluated on the MESA validati
 `splits.json` (see `make_splits.py`).
 
 Subject data and annotations of a split are downloaded from NSRR with parallel
-connections; files that were already downloaded are skipped. Extracted features are
+connections; files that were already downloaded are skipped. When NSRR limits the
+request rate, downloads wait and try again. Extracted features are
 cached in `--cache-dir`, keyed by split and feature extraction parameters, so that only
 the first run has to read and process records. Delete the cache after changing the
 feature extraction code.
@@ -18,11 +19,13 @@ feature extraction code.
 import argparse
 import hashlib
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from getpass import getpass
 from pathlib import Path
 
 import numpy as np
+import requests
 import torch
 from tqdm import tqdm
 
@@ -43,6 +46,29 @@ from sleepecg.models import GRUClassifier
 from sleepecg.utils import _STAGE_NAMES
 
 SPLITS = json.loads((Path(__file__).parent / "splits.json").read_text())
+
+RATE_LIMIT_WAIT = 300  # seconds to wait after a download is rate-limited
+RATE_LIMIT_ATTEMPTS = 12
+
+
+def download_file(url, target, checksum):
+    """Download a file from NSRR, waiting out rate limits.
+
+    Downloads already retry for about two minutes when rate-limited, which is not
+    always enough for NSRR. Messages only contain the filename, because the URL
+    contains the NSRR token.
+    """
+    for _ in range(RATE_LIMIT_ATTEMPTS):
+        try:
+            _download_nsrr_file(url, target, checksum)
+            return
+        except requests.exceptions.RetryError:
+            tqdm.write(
+                f"Rate-limited while downloading {target.name}, waiting "
+                f"{RATE_LIMIT_WAIT // 60} minutes..."
+            )
+            time.sleep(RATE_LIMIT_WAIT)
+    raise RuntimeError(f"Downloading {target.name} failed because of rate limiting.")
 
 
 def download_split(split, connections):
@@ -75,7 +101,7 @@ def download_split(split, connections):
     url = _get_nsrr_url(db_slug)
     with ThreadPoolExecutor(connections) as pool:
         futures = [
-            pool.submit(_download_nsrr_file, url + path, db_dir / path, checksum)
+            pool.submit(download_file, url + path, db_dir / path, checksum)
             for path, checksum in files
         ]
         for future in tqdm(
