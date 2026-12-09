@@ -4,6 +4,7 @@
 
 """Heartbeat detection and detector evaluation."""
 
+import functools
 import warnings
 from typing import NamedTuple
 
@@ -34,8 +35,21 @@ except ImportError:
 _BANDPASS_LOW = 5
 _BANDPASS_HIGH = 30
 
-# cache sos-filter created with scipy.signal.butter to reduce runtime
-_sos_filters: dict[float, np.ndarray] = {}
+
+@functools.lru_cache
+def _bandpass_sos(fs: float) -> np.ndarray:
+    """Create (and cache) the bandpass filter for sampling frequency `fs`.
+
+    Caching speeds up detection especially for short signals. The returned array must
+    not be modified.
+    """
+    return scipy.signal.butter(
+        N=2,
+        Wn=(_BANDPASS_LOW, _BANDPASS_HIGH),
+        btype="bandpass",
+        output="sos",
+        fs=fs,
+    )
 
 
 def detect_heartbeats(ecg: np.ndarray, fs: float, backend: str = "c") -> np.ndarray:
@@ -138,18 +152,7 @@ def detect_heartbeats(ecg: np.ndarray, fs: float, backend: str = "c") -> np.ndar
     else:
         first_nonflat = 0
 
-    # cache filter in global variable to speed up runtime (especially for short signals)
-    try:
-        sos = _sos_filters[fs]
-    except KeyError:
-        sos = scipy.signal.butter(
-            N=2,
-            Wn=(_BANDPASS_LOW, _BANDPASS_HIGH),
-            btype="bandpass",
-            output="sos",
-            fs=fs,
-        )
-        _sos_filters[fs] = sos
+    sos = _bandpass_sos(fs)
 
     # filtering bidirectionally removes filter delay. Note that we start
     # filtering the signal at the first non-flat index.
