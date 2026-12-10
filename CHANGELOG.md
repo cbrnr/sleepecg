@@ -4,6 +4,7 @@
 - Add support for Python 3.15 ([#385](https://github.com/cbrnr/sleepecg/pull/385) by [Clemens Brunner](https://github.com/cbrnr))
 
 ### Changed
+- Add urllib3 >= 2.0.0 as a dependency ([#399](https://github.com/cbrnr/sleepecg/pull/399) by [Clemens Brunner](https://github.com/cbrnr))
 - Raise minimum version of wfdb to 6.0.0 and use its new `read_record` and `read_annotations` API ([#367](https://github.com/cbrnr/sleepecg/pull/367) by [Clemens Brunner](https://github.com/cbrnr))
 - `rri_similarity` requires the keyword argument `fs` and returns the RMSE in seconds ([#366](https://github.com/cbrnr/sleepecg/pull/366) by [Clemens Brunner](https://github.com/cbrnr))
 - `detect_heartbeats` raises a `ValueError` for sampling frequencies of 60 Hz or lower and for non-finite ECG values ([#368](https://github.com/cbrnr/sleepecg/pull/368) by [Clemens Brunner](https://github.com/cbrnr))

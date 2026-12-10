@@ -34,6 +34,7 @@ dependencies = [
     "requests >= 2.32.3",
     "scipy >= 1.16.1",
     "tqdm >= 4.67.0",
+    "urllib3 >= 2.0.0",
 ]
 
 [project.optional-dependencies]

@@ -3089,6 +3089,7 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "tqdm" },
+    { name = "urllib3" },
 ]
 
 [package.optional-dependencies]
@@ -3141,6 +3142,7 @@ requires-dist = [
     { name = "sleepecg", extras = ["cibw"], marker = "extra == 'full'" },
     { name = "torch", marker = "extra == 'full'", specifier = ">=2.12.0" },
     { name = "tqdm", specifier = ">=4.67.0" },
+    { name = "urllib3", specifier = ">=2.0.0" },
     { name = "wfdb", marker = "extra == 'cibw'", specifier = ">=6.0.0" },
 ]
 provides-extras = ["cibw", "full"]
