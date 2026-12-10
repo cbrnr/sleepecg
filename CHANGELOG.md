@@ -17,7 +17,7 @@
 - The `activity_counts` feature is now log-transformed with `log1p`, and negative activity counts raise a `ValueError` ([#391](https://github.com/cbrnr/sleepecg/pull/391) by [Clemens Brunner](https://github.com/cbrnr))
 - Rename `prepare_data_keras` to `prepare_data`, which returns integer instead of one-hot encoded stages ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
 - `save_classifier` takes the stages mode and mask value from the model, and `load_classifier` no longer has a `silence_tf_messages` parameter ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
-- `GRUClassifier.fit` trains with AdamW and a cosine learning rate schedule, returns the history of each epoch, and accepts an `on_epoch_end` function instead of an optimizer ([#PR](https://github.com/cbrnr/sleepecg/pull/PR) by [Clemens Brunner](https://github.com/cbrnr))
+- `GRUClassifier.fit` trains with AdamW and a cosine learning rate schedule, returns the history of each epoch, and accepts an `on_epoch_end` function instead of an optimizer ([#400](https://github.com/cbrnr/sleepecg/pull/400) by [Clemens Brunner](https://github.com/cbrnr))
 - Retrain the bundled classifiers with the current features on fixed MESA training, MESA validation, and SHHS test splits ([#397](https://github.com/cbrnr/sleepecg/pull/397) by [Clemens Brunner](https://github.com/cbrnr))
 
 ### Fixed
