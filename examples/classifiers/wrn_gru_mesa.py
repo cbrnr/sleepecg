@@ -34,6 +34,6 @@ main(
         "max_rri": 2,
         "max_nans": 0.5,
     },
-    epochs=25,
+    epochs=20,
     weighted=False,
 )

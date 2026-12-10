@@ -214,6 +214,9 @@ def main(name, stages_mode, feature_extraction_params, epochs, weighted):
         "--epochs", type=int, default=epochs, help=f"training epochs (default {epochs})"
     )
     parser.add_argument(
+        "--learning-rate", type=float, default=0.01, help="maximum learning rate"
+    )
+    parser.add_argument(
         "--threads", type=int, help="PyTorch threads (fewer allow parallel runs)"
     )
     parser.add_argument(
@@ -248,33 +251,22 @@ def main(name, stages_mode, feature_extraction_params, epochs, weighted):
 
         torch.manual_seed(args.seed)
         model = GRUClassifier(x.shape[2], stages_mode)
-        # the default optimizer of `fit`, created here to keep its state across epochs
-        optimizer = torch.optim.RMSprop(
-            model.parameters(), lr=0.001, alpha=0.9, eps=1e-7
-        )
-        results["epochs"] = []
-        for epoch in range(1, args.epochs + 1):
-            (loss,) = model.fit(
-                x,
-                y,
-                sample_weight if weighted else None,
-                epochs=1,
-                optimizer=optimizer,
-                verbose=False,
-            )
+
+        def validate(epoch):
             metrics = compute_metrics(y_val, model.predict(x_val), stages_mode)
-            results["epochs"].append(
-                {
-                    "epoch": epoch,
-                    "loss": loss,
-                    "validation_macro_f1": metrics["macro_f1"],
-                    "validation_kappa": metrics["kappa"],
-                }
-            )
-            print(
-                f"Epoch {epoch}/{args.epochs}: loss {loss:.4f}, validation macro F1 "
-                f"{metrics['macro_f1']:.4f}, validation kappa {metrics['kappa']:.4f}"
-            )
+            return {
+                "validation_macro_f1": metrics["macro_f1"],
+                "validation_kappa": metrics["kappa"],
+            }
+
+        results["epochs"] = model.fit(
+            x,
+            y,
+            sample_weight if weighted else None,
+            epochs=args.epochs,
+            learning_rate=args.learning_rate,
+            on_epoch_end=validate,
+        )
         save_classifier(name, model, feature_extraction_params, args.classifiers_dir)
 
     clf = load_classifier(name, args.classifiers_dir)
