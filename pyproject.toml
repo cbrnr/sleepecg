@@ -34,6 +34,7 @@ dependencies = [
     "requests >= 2.32.3",
     "scipy >= 1.16.1",
     "tqdm >= 4.67.0",
+    "urllib3 >= 2.0.0",
 ]
 
 [project.optional-dependencies]
@@ -58,10 +59,9 @@ dev = [
 ]
 lint = [
     "ruff >= 0.16.10",
-    "ty >= 0.0.85",
+    "ty >= 1.0.0",
     "types-pyyaml",
     "types-requests",
-    "types-urllib3",
 ]
 docs = [  # RTD uses this when building the documentation
     "mkdocs-material >= 9.7.7",
@@ -108,11 +108,7 @@ testpaths = ["tests"]
 log_level = "INFO"
 strict = true
 markers = ["c_extension"]
-filterwarnings = [
-    "error",
-    # wfdb still passes inplace= to pandas, which pandas >= 3.1 deprecates
-    "ignore:The inplace keyword:pandas.errors.Pandas4Warning",
-]
+filterwarnings = ["error"]
 
 [tool.ruff.lint]
 extend-select = ["C4", "D", "E501", "PERF", "W"]
@@ -120,7 +116,6 @@ ignore = ["D105", "DTZ"]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401", "F403"]
-"**/examples/*.py" = ["D100"]
 "setup.py" = ["D10"]
 
 [tool.ruff.lint.pycodestyle]

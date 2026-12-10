@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use SleepECG, please cite the following paper."
+title: SleepECG
+type: software
+authors:
+  - given-names: Florian
+    family-names: Hofer
+    orcid: "https://orcid.org/0009-0009-0449-1197"
+  - given-names: Clemens
+    family-names: Brunner
+    orcid: "https://orcid.org/0000-0002-6030-2233"
+repository-code: "https://github.com/cbrnr/sleepecg"
+url: "https://sleepecg.readthedocs.io/"
+license: BSD-3-Clause
+preferred-citation:
+  type: article
+  title: "SleepECG: a Python package for sleep staging based on heart rate"
+  authors:
+    - given-names: Clemens
+      family-names: Brunner
+      orcid: "https://orcid.org/0000-0002-6030-2233"
+    - given-names: Florian
+      family-names: Hofer
+      orcid: "https://orcid.org/0009-0009-0449-1197"
+  journal: Journal of Open Source Software
+  volume: 8
+  issue: 86
+  start: 5411
+  year: 2023
+  month: 6
+  doi: 10.21105/joss.05411

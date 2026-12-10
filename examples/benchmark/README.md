@@ -1,6 +1,6 @@
 # Heartbeat detection benchmarks
 
-This example reproduces the benchmarks shown in the [docs](https://sleepecg.readthedocs.io/en/latest/heartbeat_detection.html).
+This example reproduces the benchmarks shown in the [docs](https://sleepecg.readthedocs.io/en/latest/heartbeat_detection/).
 
 ## Usage
 

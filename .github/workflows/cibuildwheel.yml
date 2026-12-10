@@ -15,6 +15,9 @@ on:
     types:
       - published
 
+permissions:
+  contents: read
+
 jobs:
   style:
     name: Check style

@@ -1,3 +1,7 @@
+# © SleepECG developers
+#
+# License: BSD (3-clause)
+
 import numpy as np
 from setuptools import Extension, setup
 from setuptools.command.bdist_wheel import bdist_wheel
