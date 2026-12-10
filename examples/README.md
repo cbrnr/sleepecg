@@ -1,5 +1,5 @@
 # Examples
 
-This folder contains scripts to generate the built-in classifiers as well as to reproduce the benchmark (more info [here](https://github.com/cbrnr/sleepecg/tree/main/examples/benchmark)).
+This folder contains scripts to train and evaluate the bundled classifiers (see [`classifiers/`](classifiers/README.md)) and to reproduce the heartbeat detector benchmark (see [`benchmark/`](benchmark/README.md)).
 
 Usage examples can be found in the documentation.

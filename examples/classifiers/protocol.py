@@ -14,6 +14,12 @@ request rate, downloads wait and try again. Extracted features are
 cached in `--cache-dir`, keyed by split and feature extraction parameters, so that only
 the first run has to read and process records. Delete the cache after changing the
 feature extraction code.
+
+During training, the classifier is evaluated on the MESA validation set after each
+epoch, and these metrics are saved with the results. To develop a model change, train
+it with `--validation-only` and different `--classifiers-dir` and `--results-dir`, and
+compare its results to the baseline with `compare.py`. Training uses few CPU cores
+efficiently, so several runs with `--threads 2` (or `3`) can run in parallel.
 """
 
 import argparse
@@ -204,6 +210,17 @@ def main(name, stages_mode, feature_extraction_params, epochs, weighted):
         "--connections", type=int, default=4, help="parallel downloads (default 4)"
     )
     parser.add_argument("--seed", type=int, default=42, help="random seed")
+    parser.add_argument(
+        "--epochs", type=int, default=epochs, help=f"training epochs (default {epochs})"
+    )
+    parser.add_argument(
+        "--threads", type=int, help="PyTorch threads (fewer allow parallel runs)"
+    )
+    parser.add_argument(
+        "--validation-only",
+        action="store_true",
+        help="skip the SHHS test set (for model development)",
+    )
     parser.add_argument("--cache-dir", default="./features", help="feature cache")
     parser.add_argument("--classifiers-dir", default="./classifiers")
     parser.add_argument("--results-dir", default="./results")
@@ -211,21 +228,62 @@ def main(name, stages_mode, feature_extraction_params, epochs, weighted):
 
     if not args.offline:
         set_nsrr_token(getpass("NSRR token: "))
+    if args.threads:
+        torch.set_num_threads(args.threads)
 
+    results = {"name": name, "seed": args.seed}
+    results_file = Path(args.results_dir) / f"{name}.json"
+    if args.skip_training and results_file.exists():
+        # keep the training history of the saved classifier
+        results = json.loads(results_file.read_text()) | results
     if not args.skip_training:
         print(f"‣  Training {name}...")
         features, stages = load_features("mesa_train", feature_extraction_params, args)
         x, y, sample_weight = prepare_data(features, stages, stages_mode)
         print_class_balance(y, stages_mode)
+        features, stages = load_features(
+            "mesa_validation", feature_extraction_params, args
+        )
+        x_val, y_val, _ = prepare_data(features, stages, stages_mode)
 
         torch.manual_seed(args.seed)
         model = GRUClassifier(x.shape[2], stages_mode)
-        model.fit(x, y, sample_weight if weighted else None, epochs=epochs)
+        # the default optimizer of `fit`, created here to keep its state across epochs
+        optimizer = torch.optim.RMSprop(
+            model.parameters(), lr=0.001, alpha=0.9, eps=1e-7
+        )
+        results["epochs"] = []
+        for epoch in range(1, args.epochs + 1):
+            (loss,) = model.fit(
+                x,
+                y,
+                sample_weight if weighted else None,
+                epochs=1,
+                optimizer=optimizer,
+                verbose=False,
+            )
+            metrics = compute_metrics(y_val, model.predict(x_val), stages_mode)
+            results["epochs"].append(
+                {
+                    "epoch": epoch,
+                    "loss": loss,
+                    "validation_macro_f1": metrics["macro_f1"],
+                    "validation_kappa": metrics["kappa"],
+                }
+            )
+            print(
+                f"Epoch {epoch}/{args.epochs}: loss {loss:.4f}, validation macro F1 "
+                f"{metrics['macro_f1']:.4f}, validation kappa {metrics['kappa']:.4f}"
+            )
         save_classifier(name, model, feature_extraction_params, args.classifiers_dir)
 
     clf = load_classifier(name, args.classifiers_dir)
-    results = {"name": name, "seed": args.seed}
-    for split in ("mesa_validation", "shhs_test"):
+    splits = (
+        ["mesa_validation"]
+        if args.validation_only
+        else ["mesa_validation", "shhs_test"]
+    )
+    for split in splits:
         print(f"‣  Evaluating {name} on {split}...")
         features, stages = load_features(split, clf.feature_extraction_params, args)
         x, y, _ = prepare_data(features, stages, clf.stages_mode)
@@ -237,7 +295,6 @@ def main(name, stages_mode, feature_extraction_params, epochs, weighted):
             f"{results[split]['kappa_per_night_median']:.4f}"
         )
 
-    results_file = Path(args.results_dir) / f"{name}.json"
     results_file.parent.mkdir(parents=True, exist_ok=True)
     results_file.write_text(json.dumps(results, indent=2) + "\n")
     print(f"‣  Results saved to {results_file}")
