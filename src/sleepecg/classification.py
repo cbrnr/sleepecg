@@ -15,6 +15,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import numpy as np
 import yaml
 
+from sleepecg._numpy_gru import _NumpyGRUClassifier
 from sleepecg.config import get_config_value
 from sleepecg.feature_extraction import extract_features
 from sleepecg.io.sleep_readers import SleepRecord, SleepStage
@@ -155,8 +156,8 @@ def save_classifier(
 ) -> None:
     """Save a trained classifier to disk.
 
-    The model weights and a `.yml` file containing the model parameters and classifier
-    metadata are stored as `<name>.zip` in `classifiers_dir`.
+    The model weights (as a NumPy `.npz` file) and a `.yml` file containing the model
+    parameters and classifier metadata are stored as `<name>.zip` in `classifiers_dir`.
 
     Parameters
     ----------
@@ -175,8 +176,6 @@ def save_classifier(
     --------
     load_classifier : Load classifiers saved with this function.
     """
-    import torch
-
     from sleepecg.models import GRUClassifier
 
     if not isinstance(model, GRUClassifier):
@@ -189,17 +188,18 @@ def save_classifier(
     target_file.parent.mkdir(parents=True, exist_ok=True)
 
     classifier_info = {
-        "model_type": "torch",
+        "model_type": "gru",
         "model_params": model.hparams,
         "stages_mode": model.stages_mode,
         "feature_extraction_params": feature_extraction_params,
     }
+    state_dict = {key: value.cpu().numpy() for key, value in model.state_dict().items()}
     weights = io.BytesIO()
-    torch.save(model.state_dict(), weights)
+    np.savez(weights, **state_dict)
 
     with ZipFile(target_file, "w", ZIP_DEFLATED) as zip_file:
         zip_file.writestr("info.yml", yaml.dump(classifier_info))
-        zip_file.writestr("model.pt", weights.getvalue())
+        zip_file.writestr("model.npz", weights.getvalue())
 
 
 @dataclass
@@ -208,8 +208,11 @@ class SleepClassifier:
 
     Attributes
     ----------
-    model : GRUClassifier
-        The classification model.
+    model : object
+        The classification model, whose `predict()` method computes the class
+        probabilities of a `GRUClassifier` with NumPy (so PyTorch is not required).
+        Its `to_torch()` method returns the `GRUClassifier` (e.g. for further
+        training), which requires PyTorch.
     stages_mode : str
         Identifier of the grouping mode. Can be any of `'wake-sleep'`,
         `'wake-rem-nrem'`, `'wake-rem-light-n3'`, or `'wake-rem-n1-n2-n3'`.
@@ -217,14 +220,14 @@ class SleepClassifier:
         The parameters passed to `extract_features()`, as a dictionary mapping string
         parameter names to values. Does not include `records` and `n_jobs`.
     model_type : str
-        A string identifying the model type, currently always `'torch'`. This is used by
+        A string identifying the model type, currently always `'gru'`. This is used by
         `stage()` to determine how to perform sleep stage predictions.
     source_file : pathlib.Path, optional
         The file from which the classifier was loaded using `load_classifier()`, by
         default `None`.
     """
 
-    model: GRUClassifier
+    model: _NumpyGRUClassifier
     stages_mode: str
     feature_extraction_params: dict[str, Any]
     model_type: str
@@ -292,19 +295,11 @@ def load_classifier(
                 f"{source_file} contains a Keras model, which is no longer supported "
                 "since SleepECG 0.7.0. Train a GRUClassifier instead."
             )
-        if model_type != "torch":
+        if model_type != "gru":
             raise ValueError(f"Loading model of type {model_type} is not supported")
 
-        import torch
-
-        from sleepecg.models import GRUClassifier
-
-        model = GRUClassifier(**classifier_info["model_params"])
-        state_dict = torch.load(
-            io.BytesIO(zip_file.read("model.pt")), weights_only=True
-        )
-        model.load_state_dict(state_dict)
-        model.eval()
+        with np.load(io.BytesIO(zip_file.read("model.npz"))) as weights:
+            model = _NumpyGRUClassifier(classifier_info["model_params"], dict(weights))
 
     return SleepClassifier(
         model=model,
@@ -538,7 +533,7 @@ def stage(
     stage_names = ["UNDEFINED"] + _STAGE_NAMES[clf.stages_mode]
 
     features = extract_features(records=[record], **clf.feature_extraction_params)[0][0]
-    if clf.model_type == "torch":
+    if clf.model_type == "gru":
         stages_pred_proba: np.ndarray = clf.model.predict(features[np.newaxis, ...])[0]
         stages_pred = _predicted_stages(stages_pred_proba)
     else:

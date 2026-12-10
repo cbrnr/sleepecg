@@ -3082,6 +3082,9 @@ name = "sleepecg"
 version = "0.7.0.dev0"
 source = { editable = "." }
 dependencies = [
+    { name = "edfio" },
+    { name = "joblib" },
+    { name = "matplotlib" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyyaml" },
@@ -3093,17 +3096,13 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-cibw = [
-    { name = "edfio" },
+numba = [
     { name = "numba" },
-    { name = "wfdb" },
 ]
-full = [
-    { name = "edfio" },
-    { name = "joblib" },
-    { name = "matplotlib" },
-    { name = "numba" },
+torch = [
     { name = "torch" },
+]
+wfdb = [
     { name = "wfdb" },
 ]
 
@@ -3131,21 +3130,20 @@ lint = [
 
 [package.metadata]
 requires-dist = [
-    { name = "edfio", marker = "extra == 'cibw'", specifier = ">=0.4.4" },
-    { name = "joblib", marker = "extra == 'full'", specifier = ">=1.4.2" },
-    { name = "matplotlib", marker = "extra == 'full'", specifier = ">=3.10.5" },
-    { name = "numba", marker = "extra == 'cibw'", specifier = ">=0.63.0" },
+    { name = "edfio", specifier = ">=0.4.4" },
+    { name = "joblib", specifier = ">=1.4.2" },
+    { name = "matplotlib", specifier = ">=3.10.5" },
+    { name = "numba", marker = "extra == 'numba'", specifier = ">=0.63.0" },
     { name = "numpy", specifier = ">=2.3.2" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "requests", specifier = ">=2.32.3" },
     { name = "scipy", specifier = ">=1.16.1" },
-    { name = "sleepecg", extras = ["cibw"], marker = "extra == 'full'" },
-    { name = "torch", marker = "extra == 'full'", specifier = ">=2.12.0" },
+    { name = "torch", marker = "extra == 'torch'", specifier = ">=2.12.0" },
     { name = "tqdm", specifier = ">=4.67.0" },
     { name = "urllib3", specifier = ">=2.0.0" },
-    { name = "wfdb", marker = "extra == 'cibw'", specifier = ">=6.0.0" },
+    { name = "wfdb", marker = "extra == 'wfdb'", specifier = ">=6.0.0" },
 ]
-provides-extras = ["cibw", "full"]
+provides-extras = ["numba", "torch", "wfdb"]
 
 [package.metadata.requires-dev]
 dev = [
