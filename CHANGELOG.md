@@ -16,6 +16,7 @@
 - The `activity_counts` feature is now log-transformed with `log1p`, and negative activity counts raise a `ValueError` ([#391](https://github.com/cbrnr/sleepecg/pull/391) by [Clemens Brunner](https://github.com/cbrnr))
 - Rename `prepare_data_keras` to `prepare_data`, which returns integer instead of one-hot encoded stages ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
 - `save_classifier` takes the stages mode and mask value from the model, and `load_classifier` no longer has a `silence_tf_messages` parameter ([#384](https://github.com/cbrnr/sleepecg/pull/384) by [Clemens Brunner](https://github.com/cbrnr))
+- Retrain the bundled classifiers with the current features on fixed MESA training, MESA validation, and SHHS test splits ([#PR](https://github.com/cbrnr/sleepecg/pull/PR) by [Clemens Brunner](https://github.com/cbrnr))
 
 ### Fixed
 - Fix `pNN50` and `pNN20` being too low when windows contain different numbers of RR intervals ([#347](https://github.com/cbrnr/sleepecg/issues/347) by [Clemens Brunner](https://github.com/cbrnr))
