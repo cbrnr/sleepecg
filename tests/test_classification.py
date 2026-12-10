@@ -26,7 +26,7 @@ from sleepecg.classification import (
 from sleepecg.io.sleep_readers import SleepRecord, SubjectData
 
 torch = pytest.importorskip("torch")
-from sleepecg.models import GRUClassifier
+from sleepecg.models import GRUClassifier, _warmup_cosine
 
 
 @pytest.mark.parametrize(
@@ -339,11 +339,43 @@ def test_gru_classifier_fit():
     x, y, sample_weight = prepare_data(features, stages, "wake-rem-nrem")
     model = GRUClassifier(n_features=3, stages_mode="wake-rem-nrem")
 
-    losses = model.fit(x, y, sample_weight, epochs=20, batch_size=4, verbose=False)
+    history = model.fit(x, y, sample_weight, epochs=20, batch_size=4, verbose=False)
 
-    assert len(losses) == 20
-    assert losses[-1] < losses[0]
+    assert [h["epoch"] for h in history] == list(range(1, 21))
+    assert history[-1]["loss"] < history[0]["loss"]
+    assert history[-1]["accuracy"] > history[0]["accuracy"]
     assert not model.training
+
+
+def test_gru_classifier_fit_on_epoch_end():
+    """`on_epoch_end` is called in evaluation mode and extends the history."""
+    rng = np.random.default_rng(0)
+    features = [rng.standard_normal((30, 3)) for _ in range(4)]
+    stages = [rng.integers(1, 6, 30) for _ in range(4)]
+    x, y, _ = prepare_data(features, stages, "wake-sleep")
+    model = GRUClassifier(n_features=3, stages_mode="wake-sleep")
+    calls = []
+
+    def on_epoch_end(epoch):
+        calls.append((epoch, model.training))
+        return {"custom": epoch / 10} if epoch > 1 else None
+
+    history = model.fit(x, y, epochs=3, on_epoch_end=on_epoch_end, verbose=False)
+
+    assert calls == [(1, False), (2, False), (3, False)]
+    assert "custom" not in history[0]
+    assert [h["custom"] for h in history[1:]] == [0.2, 0.3]
+
+
+def test_warmup_cosine():
+    """The learning rate warms up in the first epoch and then decays to almost 0."""
+    factors = [_warmup_cosine(epoch, 5) for epoch in range(5)]
+
+    assert np.allclose(
+        factors,
+        [0.1, 1, 0.5 + 0.5 * np.cos(np.pi / 4), 0.5, 0.5 - 0.5 * np.cos(np.pi / 4)],
+    )
+    assert _warmup_cosine(0, 1) == 1
 
 
 def test_save_and_load_classifier_roundtrip(tmp_path):

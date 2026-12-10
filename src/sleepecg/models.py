@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -149,16 +152,22 @@ class GRUClassifier(nn.Module):
         x: np.ndarray,
         y: np.ndarray,
         sample_weight: np.ndarray | None = None,
-        epochs: int = 5,
+        epochs: int = 20,
         batch_size: int = 32,
-        optimizer: torch.optim.Optimizer | None = None,
+        learning_rate: float = 0.01,
+        on_epoch_end: Callable[[int], dict[str, float] | None] | None = None,
         verbose: bool = True,
-    ) -> list[float]:
+    ) -> list[dict[str, float]]:
         """Train the model.
 
         Before training, the mean and standard deviation of the finite values of each
         feature in `x` are computed and stored in the model, which uses them to
         standardize features.
+
+        The model is trained with the AdamW optimizer. The learning rate increases from
+        a tenth of `learning_rate` in the first epoch to `learning_rate` in the second
+        epoch, and then decreases to almost zero in the last epoch following a cosine
+        curve.
 
         Parameters
         ----------
@@ -173,19 +182,25 @@ class GRUClassifier(nn.Module):
             If `None` (default), all samples with a defined stage get a weight of `1`,
             and samples of `SleepStage.UNDEFINED` get a weight of `0`.
         epochs : int, optional
-            The number of passes over the training data, by default `5`.
+            The number of passes over the training data, by default `20`.
         batch_size : int, optional
             The number of records per gradient update, by default `32`.
-        optimizer : torch.optim.Optimizer, optional
-            The optimizer to use. If `None` (default), RMSprop with a learning rate of
-            `0.001` is used.
+        learning_rate : float, optional
+            The maximum learning rate, by default `0.01`.
+        on_epoch_end : Callable[[int], dict[str, float] | None], optional
+            A function called with the epoch number (starting at `1`) after each epoch,
+            for example to evaluate the model on validation data. The model is in
+            evaluation mode during the call. If the function returns a dictionary, its
+            items are added to the history of the epoch. By default `None`.
         verbose : bool, optional
-            Whether to print the loss and accuracy after each epoch, by default `True`.
+            Whether to print the history of each epoch, by default `True`.
 
         Returns
         -------
-        list[float]
-            The mean training loss of each epoch.
+        list[dict[str, float]]
+            The history of each epoch, which contains the epoch number (`'epoch'`), the
+            mean training loss (`'loss'`), the training accuracy of samples with a
+            defined stage (`'accuracy'`), and the items returned by `on_epoch_end`.
         """
         self._fit_scaling(x)
         x_tensor = self._to_tensor(x)
@@ -193,14 +208,14 @@ class GRUClassifier(nn.Module):
         if sample_weight is None:
             sample_weight = (y != 0).astype(np.float32)
         weight_tensor = self._to_tensor(sample_weight)
-        if optimizer is None:
-            optimizer = torch.optim.RMSprop(
-                self.parameters(), lr=0.001, alpha=0.9, eps=1e-7
-            )
+        optimizer = torch.optim.AdamW(self.parameters(), lr=learning_rate)
+        scheduler = torch.optim.lr_scheduler.LambdaLR(
+            optimizer, partial(_warmup_cosine, epochs=epochs)
+        )
 
-        losses = []
-        self.train()
+        history = []
         for epoch in range(epochs):
+            self.train()
             total_loss = 0.0
             n_correct = n_defined = 0
             for batch in torch.randperm(len(x_tensor)).split(batch_size):
@@ -219,14 +234,29 @@ class GRUClassifier(nn.Module):
                 n_correct += (predicted == y_tensor[batch])[defined].sum().item()
                 n_defined += defined.sum().item()
 
-            losses.append(total_loss / len(x_tensor))
+            scheduler.step()
+
+            self.eval()
+            history.append(
+                {
+                    "epoch": epoch + 1,
+                    "loss": total_loss / len(x_tensor),
+                    "accuracy": n_correct / max(n_defined, 1),
+                }
+            )
+            if on_epoch_end is not None:
+                history[-1].update(on_epoch_end(epoch + 1) or {})
             if verbose:
                 print(
-                    f"Epoch {epoch + 1}/{epochs}: loss {losses[-1]:.4f}, "
-                    f"accuracy {n_correct / max(n_defined, 1):.4f}"
+                    f"Epoch {epoch + 1}/{epochs}: "
+                    + ", ".join(
+                        f"{key} {value:.4f}"
+                        for key, value in history[-1].items()
+                        if key != "epoch"
+                    )
                 )
         self.eval()
-        return losses
+        return history
 
     def _fit_scaling(self, x: np.ndarray) -> None:
         """Store mean and standard deviation of the finite values of each feature."""
@@ -245,3 +275,17 @@ class GRUClassifier(nn.Module):
     def _to_tensor(self, x: np.ndarray) -> torch.Tensor:
         device = next(self.parameters()).device
         return torch.as_tensor(np.asarray(x), dtype=torch.float32, device=device)
+
+
+def _warmup_cosine(epoch: int, epochs: int) -> float:
+    """Return the learning rate factor of an epoch (starting at `0`).
+
+    The factor is `0.1` in the first epoch (warm-up) and then follows a cosine curve
+    from `1` in the second epoch to almost `0` in the last epoch. With a single epoch,
+    the factor is `1`.
+    """
+    if epochs == 1:
+        return 1.0
+    if epoch == 0:
+        return 0.1
+    return 0.5 * (1 + math.cos(math.pi * (epoch - 1) / (epochs - 1)))
