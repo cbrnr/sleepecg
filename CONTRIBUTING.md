@@ -92,6 +92,14 @@ For docstrings, SleepECG mainly follows [numpydoc](https://numpydoc.readthedocs.
 - For multiple return values, both a name and a type are stated.
 - Generators are treated similarly, so a type annotation `Iterator[int]` becomes just `int` in the docstring.
 
+The documentation website is built with [MkDocs](https://www.mkdocs.org/) from the files in `docs/` (configured in `mkdocs.yml`). To preview it locally while editing, run
+
+```
+uv run mkdocs serve
+```
+
+and open the address it prints in a browser.
+
 
 ## Tests
 
@@ -108,6 +116,8 @@ in the project root. The tests for the C extension can be excluded using
 ```
 uv run pytest -m "not c_extension"
 ```
+
+Some tests download records from PhysioNet. To reuse downloaded records across test runs, set the environment variable `SLEEPECG_TEST_DATA_DIR` to a folder where they should be stored (CI does this too).
 
 ## Releases
 
