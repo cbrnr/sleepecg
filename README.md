@@ -32,6 +32,12 @@ SleepECG with all optional dependencies can be installed with the following comm
 pip install "sleepecg[full]"
 ```
 
+The bundled classifiers only require NumPy, but training classifiers requires [PyTorch](https://pytorch.org/) (included in `full`). On Linux, the default PyTorch package includes several gigabytes of NVIDIA CUDA libraries. If you don't need GPU support, install the much smaller CPU-only version first:
+
+```
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
 If you want the latest development version, use the following command:
 
 ```

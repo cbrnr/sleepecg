@@ -86,7 +86,7 @@ plt.show()
 
 ## Sleep staging custom data
 
-This example requires `edfio` and `torch` packages. In addition, it uses an example file [`sleep.edf`](https://osf.io/download/mx7av/), which contains ECG data for a whole night. Download and save this file in your working directory before running this example.
+This example requires `edfio` and `matplotlib` packages. In addition, it uses an example file [`sleep.edf`](https://osf.io/download/mx7av/), which contains ECG data for a whole night. Download and save this file in your working directory before running this example.
 
 ```python
 from datetime import datetime
@@ -112,7 +112,7 @@ fs = edf.get_signal("ECG").sampling_frequency
 beats = sleepecg.detect_heartbeats(ecg, fs)
 sleepecg.plot_ecg(ecg, fs, beats=beats)
 
-# load SleepECG classifier (requires torch)
+# load SleepECG classifier
 clf = sleepecg.load_classifier("wrn-gru-mesa", "SleepECG")
 
 # predict sleep stages
