@@ -293,7 +293,7 @@ def load_classifier(
         if model_type == "keras":
             raise ValueError(
                 f"{source_file} contains a Keras model, which is no longer supported "
-                "since SleepECG 0.7.0. Train a GRUClassifier instead."
+                "since SleepECG 1.0.0. Train a GRUClassifier instead."
             )
         if model_type != "gru":
             raise ValueError(f"Loading model of type {model_type} is not supported")
