@@ -5,7 +5,6 @@
 """Utility functions."""
 
 import datetime
-import warnings
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, TypeVar
@@ -27,8 +26,7 @@ def _parallel(
 ) -> list[_Returnable]:
     """Apply a function to each element in an iterable in parallel.
 
-    This uses joblib for parallelism. If the package is not available, it falls back to
-    a pure Python loop.
+    This uses joblib for parallelism.
 
     Parameters
     ----------
@@ -67,12 +65,7 @@ def _parallel(
     >>> n_jobs = 4
     >>> res = _parallel(n_jobs, root, range(1000), 3)
     """
-    try:
-        from joblib import Parallel, delayed
-    except ImportError:
-        if n_jobs != 1:
-            warnings.warn("joblib not installed, cannot run in parallel.")
-        return [function(x, *args, **kwargs) for x in iterable]
+    from joblib import Parallel, delayed
 
     return Parallel(n_jobs=n_jobs)(
         delayed(function)(x, *args, **kwargs) for x in iterable

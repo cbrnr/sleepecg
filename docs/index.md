@@ -15,17 +15,11 @@ SleepECG is available on PyPI and can be installed with [pip](https://pip.pypa.i
 pip install sleepecg
 ```
 
-SleepECG with all optional dependencies can be installed with the following command:
+Some features require optional dependencies, which can be installed as extras (e.g. `pip install "sleepecg[wfdb,torch]"`):
 
-```
-pip install "sleepecg[full]"
-```
-
-Training your own classifiers additionally requires [PyTorch](https://pytorch.org/), which is included in the `train` extra:
-
-```
-pip install "sleepecg[train]"
-```
+- `wfdb`: reading PhysioNet datasets
+- `numba`: the `numba` backend for heartbeat detection
+- `torch`: training classifiers with [PyTorch](https://pytorch.org/) (the bundled classifiers don't require it)
 
 On Linux, the default PyTorch package includes several gigabytes of NVIDIA CUDA libraries. If you don't need GPU support, install the much smaller CPU-only version first:
 

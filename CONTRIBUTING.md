@@ -103,7 +103,7 @@ and open the address it prints in a browser.
 
 ## Tests
 
-SleepECG uses [`pytest`](https://docs.pytest.org/) for testing. The tests live in a flat `tests/` folder with one module per source module, e.g. the test module for `sleepecg.io.nsrr` is `tests/test_nsrr.py`. If a new test requires a package that is not part of the core dependencies, make sure to add it to the optional dependencies group `cibw` in `pyproject.toml` (which is also used by the wheel builds in CI).
+SleepECG uses [`pytest`](https://docs.pytest.org/) for testing. The tests live in a flat `tests/` folder with one module per source module, e.g. the test module for `sleepecg.io.nsrr` is `tests/test_nsrr.py`. If a new test requires a package that is not part of the core dependencies, make sure to add it to an extra listed in `test-extras` of `[tool.cibuildwheel]` in `pyproject.toml` (which is also used by the wheel builds in CI).
 
 To run the tests, execute
 
