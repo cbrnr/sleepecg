@@ -1,6 +1,6 @@
 # Bundled classifiers
 
-These scripts train and evaluate the classifiers bundled with SleepECG (`ws-gru-mesa`, `wrn-gru-mesa`, and `wrn-gru-mesa-weighted`). They require an [NSRR](https://sleepdata.org/) account with access to MESA and SHHS, and the full set of optional dependencies (`pip install "sleepecg[full]"`).
+These scripts train and evaluate the classifiers bundled with SleepECG (`ws-gru-mesa`, `wrn-gru-mesa`, and `wrn-gru-mesa-weighted`). They require an [NSRR](https://sleepdata.org/) account with access to MESA and SHHS, and the optional dependencies for training (`pip install "sleepecg[train]"`).
 
 
 ## Files

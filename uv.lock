@@ -3103,6 +3103,13 @@ full = [
     { name = "joblib" },
     { name = "matplotlib" },
     { name = "numba" },
+    { name = "wfdb" },
+]
+train = [
+    { name = "edfio" },
+    { name = "joblib" },
+    { name = "matplotlib" },
+    { name = "numba" },
     { name = "torch" },
     { name = "wfdb" },
 ]
@@ -3140,12 +3147,13 @@ requires-dist = [
     { name = "requests", specifier = ">=2.32.3" },
     { name = "scipy", specifier = ">=1.16.1" },
     { name = "sleepecg", extras = ["cibw"], marker = "extra == 'full'" },
-    { name = "torch", marker = "extra == 'full'", specifier = ">=2.12.0" },
+    { name = "sleepecg", extras = ["full"], marker = "extra == 'train'" },
+    { name = "torch", marker = "extra == 'train'", specifier = ">=2.12.0" },
     { name = "tqdm", specifier = ">=4.67.0" },
     { name = "urllib3", specifier = ">=2.0.0" },
     { name = "wfdb", marker = "extra == 'cibw'", specifier = ">=6.0.0" },
 ]
-provides-extras = ["cibw", "full"]
+provides-extras = ["cibw", "full", "train"]
 
 [package.metadata.requires-dev]
 dev = [

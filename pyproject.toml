@@ -43,10 +43,13 @@ cibw = [  # cibuildwheel uses this for running the test suite
     "numba >= 0.63.0",
     "wfdb >= 6.0.0",
 ]
-full = [  # complete package functionality
+full = [  # complete package functionality except training classifiers
     "sleepecg[cibw]",
     "joblib >= 1.4.2",
     "matplotlib >= 3.10.5",
+]
+train = [  # training classifiers
+    "sleepecg[full]",
     "torch >= 2.12.0",
 ]
 
