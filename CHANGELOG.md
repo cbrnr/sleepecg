@@ -21,7 +21,7 @@
 - `edfio`, `joblib`, and `matplotlib` are now core dependencies; the `numba`, `wfdb`, and `torch` extras install the remaining optional dependencies, and the `full` and `cibw` extras are removed ([#401](https://github.com/cbrnr/sleepecg/pull/401) by [Clemens Brunner](https://github.com/cbrnr))
 - `load_classifier` predicts with NumPy, so the bundled classifiers no longer require PyTorch; classifiers are saved with NumPy weights ([#401](https://github.com/cbrnr/sleepecg/pull/401) by [Clemens Brunner](https://github.com/cbrnr))
 - Retrain the bundled classifiers with the current features on fixed MESA training, MESA validation, and SHHS test splits ([#397](https://github.com/cbrnr/sleepecg/pull/397) by [Clemens Brunner](https://github.com/cbrnr))
-- `GRUClassifier` uses 32 instead of 8 GRU units by default, and the bundled classifiers are retrained with 32 GRU units, a lookback of 120 s, and a lookforward of 150 s ([#PR](https://github.com/cbrnr/sleepecg/pull/PR) by [Clemens Brunner](https://github.com/cbrnr))
+- `GRUClassifier` uses 32 instead of 8 GRU units by default, and the bundled classifiers are retrained with 32 GRU units, a lookback of 120 s, and a lookforward of 150 s ([#403](https://github.com/cbrnr/sleepecg/pull/403) by [Clemens Brunner](https://github.com/cbrnr))
 
 ### Fixed
 - Fix `pNN50` and `pNN20` being too low when windows contain different numbers of RR intervals ([#347](https://github.com/cbrnr/sleepecg/issues/347) by [Clemens Brunner](https://github.com/cbrnr))
