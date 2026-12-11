@@ -1,3 +1,5 @@
+## [UNRELEASED] - YYYY-MM-DD
+
 ## [1.0.0] - 2026-12-11
 ### Added
 - List record IDs that can be passed directly to the PhysioNet and NSRR readers without downloading recordings ([#360](https://github.com/cbrnr/sleepecg/pull/360) by [Daria Agafonova](https://github.com/viranovskaya))
