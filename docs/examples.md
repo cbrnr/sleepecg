@@ -8,8 +8,8 @@ import numpy as np
 
 from sleepecg import compare_heartbeats, detect_heartbeats, read_mitdb
 
-# download and read data
-record = list(read_mitdb(records_pattern="234"))[1]
+# download and read data (each lead of a record is yielded separately)
+record = next(r for r in read_mitdb(records_pattern="234") if r.lead == "V1")
 
 # detect heartbeats
 detection = detect_heartbeats(record.ecg, record.fs)

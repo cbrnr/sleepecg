@@ -44,7 +44,7 @@ class GRUClassifier(nn.Module):
     dense_units : int, optional
         The number of units in the dense layer, by default `64`.
     gru_units : int, optional
-        The number of units in each direction of each GRU layer, by default `8`.
+        The number of units in each direction of each GRU layer, by default `32`.
     gru_layers : int, optional
         The number of bidirectional GRU layers, by default `2`.
     """
@@ -54,7 +54,7 @@ class GRUClassifier(nn.Module):
         n_features: int,
         stages_mode: str,
         dense_units: int = 64,
-        gru_units: int = 8,
+        gru_units: int = 32,
         gru_layers: int = 2,
     ):
         super().__init__()
