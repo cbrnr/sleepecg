@@ -21,8 +21,8 @@ main(
     name="ws-gru-mesa",
     stages_mode="wake-sleep",
     feature_extraction_params={
-        "lookback": 240,
-        "lookforward": 270,
+        "lookback": 120,
+        "lookforward": 150,
         "feature_selection": [
             "hrv-time",
             "hrv-frequency",
