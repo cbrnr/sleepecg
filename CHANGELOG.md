@@ -1,4 +1,6 @@
 ## [UNRELEASED] - YYYY-MM-DD
+### Fixed
+- Include the complete test suite in the source distribution ([#407](https://github.com/cbrnr/sleepecg/pull/407) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [1.0.0] - 2026-12-11
 ### Added
