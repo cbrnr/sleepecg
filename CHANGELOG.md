@@ -4,6 +4,7 @@
 - Fix `extract_features` shifting sleep stages and returning them as floats when `sleep_stage_duration` differs from the duration in the record ([#408](https://github.com/cbrnr/sleepecg/pull/408) by [Ranjan Sharma](https://github.com/Konseptt))
 - Fix `read_mesa` skipping records with actigraphy that starts on an earlier day than the PSG or with a PSG that ends between midnight and 1 a.m. ([#409](https://github.com/cbrnr/sleepecg/pull/409) by [Ranjan Sharma](https://github.com/Konseptt))
 - Fix `read_mesa` shifting activity counts by two epochs relative to the sleep stages; use `activity_source="actigraphy"` to regenerate cached activity counts ([#410](https://github.com/cbrnr/sleepecg/pull/410) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix `read_mesa` skipping records with zero-padded times in the actigraphy file ([#410](https://github.com/cbrnr/sleepecg/pull/410) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [1.0.0] - 2026-12-11
 ### Added
