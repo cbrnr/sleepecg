@@ -1,6 +1,7 @@
 ## [UNRELEASED] - YYYY-MM-DD
 ### Fixed
 - Include the complete test suite in the source distribution ([#407](https://github.com/cbrnr/sleepecg/pull/407) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix `extract_features` shifting sleep stages and returning them as floats when `sleep_stage_duration` differs from the duration in the record ([#408](https://github.com/cbrnr/sleepecg/pull/408) by [Ranjan Sharma](https://github.com/Konseptt))
 
 ## [1.0.0] - 2026-12-11
 ### Added
