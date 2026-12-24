@@ -6,6 +6,7 @@
 - Fix `read_mesa` shifting activity counts by two epochs relative to the sleep stages; use `activity_source="actigraphy"` to regenerate cached activity counts ([#410](https://github.com/cbrnr/sleepecg/pull/410) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `read_mesa` skipping records with zero-padded times in the actigraphy file ([#410](https://github.com/cbrnr/sleepecg/pull/410) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix misaligned activity counts in `read_mesa` for records where the clocks of the actigraphy device and the PSG differ ([#411](https://github.com/cbrnr/sleepecg/pull/411) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix `plot_hypnogram` leaving out predicted stages where `UNDEFINED` is the most probable class ([#412](https://github.com/cbrnr/sleepecg/pull/412) by [Ranjan Sharma](https://github.com/Konseptt))
 
 ## [1.0.0] - 2026-12-11
 ### Added
