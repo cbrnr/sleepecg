@@ -310,6 +310,8 @@ def rri_similarity(
     start = max(min(t_ann), min(t_det))
     end = min(max(t_ann), max(t_det))
     t_new = np.arange(start, end, 1 / fs_resample)
+    # rounding errors can push the last sample slightly past `end`
+    t_new = t_new[t_new <= end]
 
     interp_det = scipy.interpolate.interp1d(t_det, rr_det)
     interp_ann = scipy.interpolate.interp1d(t_ann, rr_ann)
