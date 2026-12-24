@@ -149,7 +149,8 @@ def plot_hypnogram(
     if stages_pred.ndim == 2:
         num_subplots += 1
         stages_pred_probs = stages_pred
-        stages_pred = stages_pred_probs.argmax(1)
+        # like in `stage()`, UNDEFINED is never predicted
+        stages_pred = stages_pred_probs[:, 1:].argmax(1) + 1
     if record.sleep_stages is not None:
         num_subplots += 1
     if show_bpm:
