@@ -9,6 +9,7 @@ import datetime
 import numpy as np
 import pytest
 
+from sleepecg.classification import prepare_data
 from sleepecg.feature_extraction import (
     _FEATURE_GROUPS,
     _hrv_frequencydomain_features,
@@ -317,3 +318,27 @@ def test_frequency_features_windows_with_nans(gap):
             # LF power of this signal is tiny, so interpolating the gap dominates it
             continue
         assert features[1][index] == pytest.approx(features[0][index], rel=0.25)
+
+
+@pytest.mark.parametrize(
+    ("sleep_stage_duration", "expected"),
+    [
+        (10, [2, 2, 2, 4, 4, 4, 5, 5, 5, 1, 1, 1]),
+        (20, [2, 2, 4, 5, 5, 1]),
+        (60, [2, 5]),
+    ],
+)
+def test_resampled_sleep_stages(sleep_stage_duration, expected):
+    """Resampled stages keep their start and end times and can be used for training."""
+    record = SleepRecord(
+        sleep_stages=np.array([2, 4, 5, 1]),
+        sleep_stage_duration=30,
+        heartbeat_times=np.arange(121),
+    )
+    features, stages, _ = extract_features(
+        [record],
+        sleep_stage_duration=sleep_stage_duration,
+        feature_selection=["meanNN"],
+    )
+    np.testing.assert_array_equal(stages[0], expected)
+    prepare_data(features, stages, "wake-rem-nrem")

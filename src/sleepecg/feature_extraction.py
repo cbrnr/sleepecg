@@ -705,13 +705,9 @@ def _extract_features_single(
             raise ValueError(
                 f"sleep_stage_duration not available for record {record.id}"
             )
-        stages = interp1d(
-            np.arange(len(record.sleep_stages)) * record.sleep_stage_duration,
-            record.sleep_stages,
-            kind="nearest",
-            bounds_error=False,
-            fill_value=(record.sleep_stages[0], record.sleep_stages[-1]),
-        )(stage_times)
+        # use the stage that is being scored at the start of each new stage
+        stage_indices = (stage_times // record.sleep_stage_duration).astype(int)
+        stages = record.sleep_stages[stage_indices]
 
     return features, stages
 
