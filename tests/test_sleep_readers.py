@@ -299,6 +299,34 @@ def test_read_mesa_actigraphy(tmp_path):
         ).exists()
 
 
+@pytest.mark.parametrize("hours", [0.1, 3.55])  # ends at 20:36:00 and 0:03:00
+def test_read_mesa_actigraphy_multiple_days(tmp_path, hours):
+    """Find the end of a PSG that is not on the first day of the actigraphy."""
+    _create_dummy_mesa(data_dir=tmp_path, durations=[hours], actigraphy=True)
+    base_time = datetime.datetime(2024, 1, 1, 20, 30, 0)
+    lines_per_day = 24 * 120
+    with open(tmp_path / "mesa/actigraphy/mesa-sleep-0000.csv", "w") as csv:
+        csv.write("mesaid,line,linetime,activity\n")
+        for i in range(2 * lines_per_day):
+            time = base_time + datetime.timedelta(seconds=30 * i)
+            day = 1 + i // lines_per_day
+            csv.write(f"0,{1 + i},{time.hour}:{time:%M:%S},{day}\n")
+    with open(tmp_path / "mesa/overlap/mesa-actigraphy-psg-overlap.csv", "w") as csv:
+        csv.write("mesaid,line,linetime,starttime_psg\n")
+        csv.write(f"0,{1 + lines_per_day},20:30:00,20:29:59\n")
+
+    (record,) = read_mesa(
+        data_dir=tmp_path,
+        heartbeats_source="ecg",
+        offline=True,
+        activity_source="actigraphy",
+    )
+
+    np.testing.assert_array_equal(
+        record.activity_counts, np.full(len(record.sleep_stages), 2)
+    )
+
+
 def test_read_mesa_actigraphy_cached(tmp_path):
     """Sanity checks for records read via read_mesa including cached actigraphy."""
     durations = [0.1, 0.2]  # hours
