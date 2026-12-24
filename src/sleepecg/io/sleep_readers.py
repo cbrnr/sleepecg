@@ -19,6 +19,7 @@ from typing import NamedTuple
 from xml.etree import ElementTree
 
 import numpy as np
+from scipy.ndimage import uniform_filter1d
 
 from sleepecg.config import get_config_value
 from sleepecg.heartbeats import _DETECTOR_VERSION, detect_heartbeats
@@ -242,6 +243,88 @@ def _parse_nsrr_xml(xml_filepath: Path) -> _ParseNsrrXmlResult:
     )
 
 
+def _estimate_clock_offset(
+    activity_counts: np.ndarray,
+    heartbeat_times: np.ndarray,
+    start: int,
+    num_epochs: int,
+    epoch_length: int,
+    max_offset: int = 180,
+    min_score: float = 6,
+) -> int | None:
+    """Estimate the offset between the clocks of an actigraphy device and a PSG.
+
+    Movements are accompanied by a transient increase in heart rate, so the activity
+    counts are shifted to where they correlate best with the heart rate.
+
+    Parameters
+    ----------
+    activity_counts : np.ndarray
+        Activity counts of the complete actigraphy recording, one per epoch.
+    heartbeat_times : np.ndarray
+        Times of heartbeats relative to the start of the PSG in seconds.
+    start : int
+        Index of the activity count at the start of the PSG according to the clocks.
+    num_epochs : int
+        Number of epochs in the PSG.
+    epoch_length : int
+        Duration of each epoch in seconds.
+    max_offset : int, optional
+        Largest offset to consider in epochs, by default `180`.
+    min_score : float, optional
+        Minimum height of the correlation peak, in standard deviations of the
+        correlations at all other offsets, by default `6`.
+
+    Returns
+    -------
+    int | None
+        Number of epochs to add to `start`, or `None` if there is no clear peak.
+    """
+    lowest = max(-max_offset, -start)
+    highest = min(max_offset, len(activity_counts) - num_epochs - start)
+    # one hour of data and offsets is the minimum for a meaningful comparison
+    if num_epochs * epoch_length < 3600 or (highest - lowest) * epoch_length < 3600:
+        return None
+
+    rri = np.diff(heartbeat_times)
+    valid = (rri > 0.35) & (rri < 1.8)
+    epochs = heartbeat_times[1:][valid] // epoch_length
+    edges = np.searchsorted(epochs, np.arange(num_epochs + 1))
+    heart_rate = np.array(
+        [
+            np.percentile(epoch, 95) if len(epoch) > 10 else np.nan
+            for epoch in np.split(60 / rri[valid], edges)[1:-1]
+        ]
+    )
+    missing = np.isnan(heart_rate)
+    if missing.mean() > 0.5:
+        return None
+    heart_rate[missing] = np.interp(
+        np.flatnonzero(missing), np.flatnonzero(~missing), heart_rate[~missing]
+    )
+
+    # remove slow trends, which are similar at many offsets
+    heart_rate -= uniform_filter1d(heart_rate, 21, mode="nearest")
+    heart_rate = np.clip(heart_rate, -15, 15)
+    activity = np.log1p(activity_counts)
+    activity -= uniform_filter1d(activity, 21, mode="nearest")
+
+    offsets = np.arange(lowest, highest + 1)
+    windows = np.lib.stride_tricks.sliding_window_view(
+        activity[start + lowest : start + highest + num_epochs], num_epochs
+    )
+    scale = windows.std(axis=1) * heart_rate.std() * num_epochs
+    if np.any(scale < 1e-6):  # no variation
+        return None
+    correlations = windows @ (heart_rate - heart_rate.mean()) / scale
+
+    best = np.argmax(correlations)
+    others = correlations[np.abs(offsets - offsets[best]) > 3]
+    if correlations[best] - others.mean() < min_score * others.std():
+        return None
+    return int(offsets[best])
+
+
 def read_mesa(
     records_pattern: str = "*",
     heartbeats_source: str = "annotation",
@@ -281,7 +364,10 @@ def read_mesa(
     activity_source : {'actigraphy', 'cached', None}, optional
         If `None` (default), actigraphy data will not be downloaded. If `'actigraphy'`,
         download actigraphy data from MESA dataset. If `'cached'`, get the cached
-        activity counts.
+        activity counts. The clocks of the actigraphy device and the PSG can differ, so
+        activity counts are shifted to where they correlate best with the heart rate. If
+        there is no clear best match, a message is printed and the clocks are used as
+        they are.
 
     Yields
     ------
@@ -562,11 +648,25 @@ def read_mesa(
                     )
                     continue
 
-                activity_counts = [
-                    item["activity"] for item in activity_data[start_index:end_index]
+                activity_counts = np.array(
+                    [float(item["activity"] or 0) for item in activity_data]
+                )
+                clock_offset = _estimate_clock_offset(
+                    activity_counts,
+                    heartbeat_times,
+                    start_index,
+                    end_index - start_index,
+                    parsed_xml.sleep_stage_duration,
+                )
+                if clock_offset is None:
+                    print(
+                        f"Clock offset of {record_id} could not be estimated, activity "
+                        "counts might not be aligned with the sleep stages."
+                    )
+                    clock_offset = 0
+                activity_counts = activity_counts[
+                    start_index + clock_offset : end_index + clock_offset
                 ]
-
-                activity_counts = np.array(activity_counts)
 
                 diff = len(activity_counts) - len(parsed_xml.sleep_stages)
                 if abs(diff) > 2:
@@ -577,8 +677,6 @@ def read_mesa(
                 elif diff < 0:
                     activity_counts = np.append(activity_counts, activity_counts[diff:])
 
-                activity_counts[activity_counts == ""] = "0"
-                activity_counts = activity_counts.astype(float)
                 np.save(activity_counts_file, activity_counts)
 
         yield SleepRecord(

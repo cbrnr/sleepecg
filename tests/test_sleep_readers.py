@@ -331,6 +331,52 @@ def test_read_mesa_actigraphy_multiple_days(tmp_path, hours, zero_padded):
     )
 
 
+@pytest.mark.parametrize("clock_offset", [-98, 0, 7, None])
+def test_read_mesa_actigraphy_clock_offset(tmp_path, capsys, clock_offset):
+    """Correct differences between the clocks of the actigraphy device and the PSG."""
+    hours = 8
+    _create_dummy_mesa(data_dir=tmp_path, durations=[hours], actigraphy=True)
+    num_epochs = hours * 120
+    start = 400  # index of the PSG start according to the clocks
+    rng = np.random.default_rng(42)
+    movement = rng.random(num_epochs) < 0.1
+
+    # heart rate increases from 60 to 80 bpm during movements
+    seconds = np.concatenate(
+        [30 * i + np.arange(0, 30, 0.75 if m else 1) for i, m in enumerate(movement)]
+    )
+    rpoints_dir = tmp_path / "mesa/polysomnography/annotations-rpoints"
+    _write_dummy_rpoints(rpoints_dir / "mesa-sleep-0000-rpoint.csv", seconds, 18)
+
+    activity = np.where(rng.random(num_epochs + 2 * start) < 0.1, 50, 0)
+    if clock_offset is not None:
+        first = start + clock_offset
+        activity[first : first + num_epochs] = np.where(movement, 100, 0)
+    base_time = datetime.datetime(2024, 1, 1, 20, 30, 0)
+    with open(tmp_path / "mesa/actigraphy/mesa-sleep-0000.csv", "w") as csv:
+        csv.write("mesaid,line,linetime,activity\n")
+        for i, count in enumerate(activity):
+            time = base_time + datetime.timedelta(seconds=30 * (i - start))
+            csv.write(f"0,{1 + i},{time:%H:%M:%S},{count or ''}\n")
+    with open(tmp_path / "mesa/overlap/mesa-actigraphy-psg-overlap.csv", "w") as csv:
+        csv.write("mesaid,line,linetime,starttime_psg\n")
+        csv.write(f"0,{1 + start},20:30:00,20:29:59\n")
+
+    (record,) = read_mesa(
+        data_dir=tmp_path,
+        heartbeats_source="annotation",
+        offline=True,
+        activity_source="actigraphy",
+    )
+
+    first = start + (clock_offset or 0)
+    np.testing.assert_array_equal(
+        record.activity_counts, activity[first : first + num_epochs]
+    )
+    message = "Clock offset of mesa-sleep-0000 could not be estimated"
+    assert (message in capsys.readouterr().out) == (clock_offset is None)
+
+
 def test_read_mesa_actigraphy_cached(tmp_path):
     """Sanity checks for records read via read_mesa including cached actigraphy."""
     durations = [0.1, 0.2]  # hours
