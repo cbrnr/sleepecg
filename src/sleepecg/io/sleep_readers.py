@@ -544,17 +544,16 @@ def read_mesa(
                 recording_end_time = recording_end_time + datetime.timedelta(
                     seconds=rounding_seconds
                 )
-                # hours are not zero-padded in the actigraphy files
-                recording_end_time_str = recording_end_time.strftime(
-                    "%H:%M:%S"
-                ).removeprefix("0")
+                recording_end_time_str = recording_end_time.strftime("%H:%M:%S")
 
-                start_line = overlap_data[mesaid] + 1
+                # line numbers in the actigraphy and overlap files start at 1
+                start_index = overlap_data[mesaid] - 1
 
                 # actigraphy covers several days, so skip matches before the PSG
-                for item in activity_data[start_line:]:
-                    if item.get("linetime") == recording_end_time_str:
-                        end_line = int(item["line"])
+                for item in activity_data[start_index:]:
+                    # hours are not always zero-padded
+                    if item["linetime"].zfill(8) == recording_end_time_str:
+                        end_index = int(item["line"]) - 1
                         break
                 else:
                     print(
@@ -564,7 +563,7 @@ def read_mesa(
                     continue
 
                 activity_counts = [
-                    item["activity"] for item in activity_data[start_line:end_line]
+                    item["activity"] for item in activity_data[start_index:end_index]
                 ]
 
                 activity_counts = np.array(activity_counts)
