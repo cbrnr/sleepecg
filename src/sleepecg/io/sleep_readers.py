@@ -544,13 +544,15 @@ def read_mesa(
                 recording_end_time = recording_end_time + datetime.timedelta(
                     seconds=rounding_seconds
                 )
-                recording_end_time_str = recording_end_time.strftime("%H:%M:%S").lstrip(
-                    "0"
-                )
+                # hours are not zero-padded in the actigraphy files
+                recording_end_time_str = recording_end_time.strftime(
+                    "%H:%M:%S"
+                ).removeprefix("0")
 
                 start_line = overlap_data[mesaid] + 1
 
-                for item in activity_data:
+                # actigraphy covers several days, so skip matches before the PSG
+                for item in activity_data[start_line:]:
                     if item.get("linetime") == recording_end_time_str:
                         end_line = int(item["line"])
                         break
