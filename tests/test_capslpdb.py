@@ -191,7 +191,7 @@ def test_get_capslpdb_ecg_uses_bipolar_signal():
     assert sampling_frequency == 100
 
 
-def test_read_capslpdb_rebases_heartbeats(monkeypatch, tmp_path):
+def test_read_capslpdb_rebases_heartbeats(monkeypatch, tmp_path, no_download):
     """Return heartbeat times relative to the first retained scored epoch."""
     db_dir = tmp_path / "capslpdb"
     db_dir.mkdir()
@@ -203,10 +203,6 @@ def test_read_capslpdb_rebases_heartbeats(monkeypatch, tmp_path):
             ("S1", "22:01:00", "SLEEP-S1", "30"),
             ("S2", "22:01:30", "SLEEP-S2", "30"),
         ],
-    )
-    monkeypatch.setattr(
-        "sleepecg.io.physionet._list_physionet",
-        lambda **kwargs: ["record.edf"],
     )
     monkeypatch.setattr(
         "sleepecg.io.capslpdb.detect_heartbeats",
@@ -239,6 +235,14 @@ def test_read_capslpdb_rebases_heartbeats(monkeypatch, tmp_path):
         "recording_start_time": "22:00:00",
         "recording_duration": 120.0,
     }
+
+    # Offline cached reads still work after discarding the EDF.
+    (db_dir / "record.edf").unlink()
+    cached = next(
+        read_capslpdb(heartbeats_source="cached", offline=True, data_dir=tmp_path)
+    )
+    assert cached.id == record.id
+    np.testing.assert_array_equal(cached.heartbeat_times, record.heartbeat_times)
 
 
 @pytest.mark.parametrize("stale", [False, True])
@@ -306,17 +310,12 @@ def test_read_capslpdb_cached_does_not_download_or_read_edf(
     np.testing.assert_array_equal(record.heartbeat_times, [0, 30])
 
 
-def test_read_capslpdb_skips_n16(monkeypatch, tmp_path):
+def test_read_capslpdb_skips_n16(tmp_path, no_download):
     """Skip n16 with a warning because it has no ECG channel."""
-
-    def _list(**kwargs):
-        assert kwargs["pattern"] == "n16.edf"
-        return ["n16.edf"]
-
-    monkeypatch.setattr(
-        "sleepecg.io.physionet._list_physionet",
-        _list,
-    )
+    db_dir = tmp_path / "capslpdb"
+    db_dir.mkdir()
+    (db_dir / "n16.edf").touch()
+    (db_dir / "n16.txt").touch()
 
     with pytest.warns(RuntimeWarning, match="Skipping n16") as caught:
         records = list(

@@ -6,7 +6,12 @@
 - Fix `read_mesa` shifting activity counts by two epochs relative to the sleep stages; use `activity_source="actigraphy"` to regenerate cached activity counts ([#410](https://github.com/cbrnr/sleepecg/pull/410) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `read_mesa` skipping records with zero-padded times in the actigraphy file ([#410](https://github.com/cbrnr/sleepecg/pull/410) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix misaligned activity counts in `read_mesa` for records where the clocks of the actigraphy device and the PSG differ ([#411](https://github.com/cbrnr/sleepecg/pull/411) by [Clemens Brunner](https://github.com/cbrnr))
+- Fix `plot_hypnogram` leaving out predicted stages where `UNDEFINED` is the most probable class ([#412](https://github.com/cbrnr/sleepecg/pull/412) by [Ranjan Sharma](https://github.com/Konseptt))
 - Fix `rri_similarity` raising a `ValueError` for some heartbeat positions when `fs_resample` is not a power of two ([#413](https://github.com/cbrnr/sleepecg/pull/413) by [Huihao Jing](https://github.com/Egbertjing))
+- Fix `extract_features` discarding frequency domain features for windows with exactly the allowed fraction of missing samples ([#414](https://github.com/cbrnr/sleepecg/pull/414) by [Aidan Meier](https://github.com/ajmeier2))
+- Fix `detect_heartbeats` missing peaks above both detection thresholds after an unsuccessful searchback ([#415](https://github.com/cbrnr/sleepecg/pull/415) by [Aidan Meier](https://github.com/ajmeier2))
+- Fix the PhysioNet readers downloading metadata and trying to read unavailable records with `offline=True` ([#416](https://github.com/cbrnr/sleepecg/pull/416) by [Aidan Meier](https://github.com/ajmeier2))
+- Fix `detect_heartbeats` getting stuck if searchback finds a T wave after the first heartbeat ([#417](https://github.com/cbrnr/sleepecg/pull/417) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [1.0.0] - 2026-12-11
 ### Added

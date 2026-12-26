@@ -15,7 +15,7 @@ import scipy.stats
 
 # version of the detection algorithm, stored with cached heartbeats; increment whenever
 # a change to `detect_heartbeats` changes its output
-_DETECTOR_VERSION = 1
+_DETECTOR_VERSION = 3
 
 _all_backends = ("c", "numba", "python")
 _available_backends = list(_all_backends)
@@ -79,9 +79,8 @@ def detect_heartbeats(ecg: np.ndarray, fs: float, backend: str = "c") -> np.ndar
       initialization.
     - After an unsuccessful searchback, the procedure is repeated in the same interval
       with further reduced thresholds, up to 15 times. If no peak is found even then,
-      the searchback continues with every new sample (instead of regular detection)
-      until a peak is found. This also recovers heartbeats whose amplitude dropped
-      below the regular thresholds, e.g. after a loss of signal.
+      the searchback continues with every new sample until a peak is found. New
+      peaks that exceed both regular thresholds are still detected normally.
     - For irregular heart rates, Pan & Tompkins halve the detection thresholds. Here,
       the halved thresholds only apply until the thresholds are next updated (at the
       next signal or noise peak), which is usually the first peak after the refractory
@@ -481,8 +480,7 @@ def _thresholding_py(
         #   runs are performed, each time the thresholds are further reduced by 1/2. A
         #   hard limit of 15 runs avoids an endless loop in case there is really only
         #   noise. If no candidate is found at all, a searchback is triggered again at
-        #   the next sample (scanning only the new samples) and regular detection is
-        #   skipped until a peak is found. This finds heartbeats with an amplitude
+        #   the next sample (scanning only the new samples). This finds heartbeats
         #   below the regular thresholds, e.g. after a loss of signal.
         # - Since the criterion for triggering a searchback is based on the average RR
         #   interval, in the original form this could only happen after at least two
@@ -493,15 +491,20 @@ def _thresholding_py(
         #   interval"), a searchback is triggered in two cases: (1) if there is no peak
         #   during the first second, and (2) if there is no peak 1.5s after the first
         #   peak.
-        if (
+        in_searchback = (
             (
                 num_peaks_found > 1
                 and index - previous_peak_index > RR_missed_limit
                 and do_searchback
             )
-            or (num_peaks_found == 0 and index > fs)  # original criterion
-            or (num_peaks_found == 1 and index - previous_peak_index > 1.5 * fs)  # (1)
-        ):  # (2)
+            or (num_peaks_found == 0 and index > fs)  # (1)
+            or (
+                num_peaks_found == 1
+                and index - previous_peak_index > 1.5 * fs
+                and do_searchback
+            )  # (2)
+        )
+        if in_searchback:
             for i in range(1, 16):
                 found_a_candidate = False
 
@@ -566,7 +569,9 @@ def _thresholding_py(
             if not signal_peak_found:
                 searchback_start_index = index
 
-        elif filtered_ecg[index] > filtered_ecg[index + 1]:
+        # Searchback only considers earlier peaks below at least one threshold.
+        # If it failed, the current peak can still exceed both regular thresholds.
+        if not signal_peak_found and filtered_ecg[index] > filtered_ecg[index + 1]:
             if filtered_ecg[index] > filtered_ecg[index - 1]:
                 # a local maximum in the filtered signal was found
                 PEAKF = filtered_ecg[index]
@@ -579,12 +584,13 @@ def _thresholding_py(
                     signal_peak_weight = 0.125
                     signal_peak_found = True
                     peak_index = index
-                else:
+                elif not in_searchback:
                     noise_peak_found = True
 
-            # The next sample's amplitude is lower, meaning it can't be a peak, so we
-            # skip it. This is why there are two separate if-clauses for this block.
-            index += 1
+            # The next sample cannot be a peak, but during searchback the next
+            # pass still needs to check this sample at reduced thresholds.
+            if not in_searchback:
+                index += 1
 
         # Calculating the RR interval and comparing slopes only makes sense if there has
         # already been a signal peak in the past.

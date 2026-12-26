@@ -30,3 +30,13 @@ def temp_test_config(tmp_path):
     sleepecg.config._USER_CONFIG_PATH = tmp_path / "testconfig.yml"
     yield
     sleepecg.config._USER_CONFIG_PATH = user_config_path_backup
+
+
+@pytest.fixture
+def no_download(monkeypatch):
+    """Fail if an offline reader attempts an HTTP request."""
+
+    def fail(url, **kwargs):
+        pytest.fail(f"Unexpected GET {url}")
+
+    monkeypatch.setattr("sleepecg.io.utils._get", fail)

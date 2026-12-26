@@ -81,6 +81,48 @@ def test_flat_data(y_true):
         detect_heartbeats([], fs)
 
 
+@pytest.mark.parametrize("backend", ["c", "numba", "python"])
+@pytest.mark.parametrize("scale", [0.5, 1.0])
+def test_detection_resumes_after_gap(backend, scale):
+    """Recover weak peaks via searchback and strong ones via regular detection."""
+    if backend == "numba":
+        pytest.importorskip("numba")
+
+    # One pulse per second, with the fifth pulse missing.
+    fs = 200
+    t = np.arange(fs) / fs - 0.5
+    pulse = np.cos(2 * np.pi * 10 * t) * np.exp(-0.5 * (t / 0.06) ** 2)
+    signal = np.tile(pulse, 10)
+    signal[4 * fs : 5 * fs] = 0
+    signal[5 * fs :] *= scale
+
+    beats = detect_heartbeats(signal, fs, backend=backend)
+
+    np.testing.assert_array_equal(beats // fs, [0, 1, 2, 3, 5, 6, 7, 8, 9])
+
+
+@pytest.mark.parametrize("backend", ["c", "numba", "python"])
+def test_detection_continues_after_early_t_wave(backend):
+    """Do not get stuck if searchback finds a T wave after the first heartbeat."""
+    if backend == "numba":
+        pytest.importorskip("numba")
+
+    fs = 200
+    t = np.arange(-0.2 * fs, 0.2 * fs) / fs
+    pulse = np.cos(2 * np.pi * 10 * t) * np.exp(-0.5 * (t / 0.06) ** 2)
+    t_wave = 0.03 * np.cos(2 * np.pi * 2 * t) * np.exp(-0.5 * (t / 0.1) ** 2)
+
+    # one heartbeat with a T wave, a pause, then one heartbeat per second
+    signal = np.zeros(20 * fs)
+    for start in [0.3, *np.arange(3.3, 19)]:
+        signal[round(start * fs) :][: len(t)] += pulse
+    signal[round(0.52 * fs) :][: len(t)] += t_wave
+
+    beats = detect_heartbeats(signal, fs, backend=backend)
+
+    np.testing.assert_array_equal(beats // fs, [0, *range(3, 19)])
+
+
 def test_unsuccessful_searchback_scans_incrementally():
     """Do not rescan an unusable interval after a failed searchback."""
     from sleepecg.heartbeats import _thresholding_py
