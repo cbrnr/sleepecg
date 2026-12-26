@@ -90,6 +90,16 @@ def test_rri_similarity_units():
     assert results[0].pearsonr == pytest.approx(results[1].pearsonr, abs=0.01)
 
 
+def test_rri_similarity_resampling_range():
+    """Resampled times stay within the common timespan despite rounding errors."""
+    annotation = np.array([77, 147, 218, 279, 349, 438])
+    detection = np.array([79, 147, 217, 277, 350, 437])
+
+    result = rri_similarity(detection, annotation, fs=100, fs_resample=10)
+
+    assert 0 < result.rmse < 0.04
+
+
 def test_export_ecg_record_expands_user_directory(monkeypatch, tmp_path):
     """Ensure ECG exports expand a leading tilde."""
     monkeypatch.setenv("HOME", str(tmp_path))
