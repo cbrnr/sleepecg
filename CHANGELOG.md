@@ -8,6 +8,7 @@
 - Fix misaligned activity counts in `read_mesa` for records where the clocks of the actigraphy device and the PSG differ ([#411](https://github.com/cbrnr/sleepecg/pull/411) by [Clemens Brunner](https://github.com/cbrnr))
 - Fix `plot_hypnogram` leaving out predicted stages where `UNDEFINED` is the most probable class ([#412](https://github.com/cbrnr/sleepecg/pull/412) by [Ranjan Sharma](https://github.com/Konseptt))
 - Fix `extract_features` discarding frequency domain features for windows with exactly the allowed fraction of missing samples ([#414](https://github.com/cbrnr/sleepecg/pull/414) by [Aidan Meier](https://github.com/ajmeier2))
+- Fix `detect_heartbeats` missing peaks above both detection thresholds after an unsuccessful searchback ([#415](https://github.com/cbrnr/sleepecg/pull/415) by [Aidan Meier](https://github.com/ajmeier2))
 
 ## [1.0.0] - 2026-12-11
 ### Added

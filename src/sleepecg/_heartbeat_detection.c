@@ -337,10 +337,8 @@ static PyObject *_thresholding(PyObject *self,
         //   reduced by 1/2. A hard limit of 15 runs avoids an endless loop
         //   in case there's really just noise. If no candidate is found at
         //   all, a searchback is triggered again at the next sample
-        //   (scanning only the new samples) and regular detection is
-        //   skipped until a peak is found. This finds heartbeats with an
-        //   amplitude below the regular thresholds, e.g. after a loss of
-        //   signal.
+        //   (scanning only the new samples). This finds heartbeats below
+        //   the regular thresholds, e.g. after a loss of signal.
         // - Since the criterion for triggering a searchback is based on
         //   the average RR interval, in the original form this could only
         //   happen after at least two detected heartbeats. An
@@ -352,9 +350,11 @@ static PyObject *_thresholding(PyObject *self,
         //   searchback is triggered in two cases: (1) if there is no peak
         //   during the first second, and (2) if there is no peak 1.5s
         //   after the first peak.
-        if ((num_peaks_found > 1 && index - previous_peak_index > RR_missed_limit && do_searchback) || // original criterion
-            (num_peaks_found == 0 && index > fs) ||                                                    // (1)
-            (num_peaks_found == 1 && index - previous_peak_index > 1.5 * fs))                          // (2)
+        const int in_searchback =
+            (num_peaks_found > 1 && index - previous_peak_index > RR_missed_limit && do_searchback) ||
+            (num_peaks_found == 0 && index > fs) ||                           // (1)
+            (num_peaks_found == 1 && index - previous_peak_index > 1.5 * fs); // (2)
+        if (in_searchback)
         {
             for (int i = 1; i < 16; ++i)
             {
@@ -418,7 +418,10 @@ static PyObject *_thresholding(PyObject *self,
                 searchback_start_index = index;
             }
         }
-        else if (filtered_ecg[index] > filtered_ecg[index + 1])
+
+        // Searchback only considers earlier peaks below at least one threshold.
+        // If it failed, the current peak can still exceed both regular thresholds.
+        if (!signal_peak_found && filtered_ecg[index] > filtered_ecg[index + 1])
         {
             if (filtered_ecg[index] > filtered_ecg[index - 1])
             {
@@ -436,15 +439,15 @@ static PyObject *_thresholding(PyObject *self,
                     signal_peak_found = 1;
                     peak_index = index;
                 }
-                else
+                else if (!in_searchback)
                 {
                     noise_peak_found = 1;
                 }
             }
-            // The next sample's amplitude is lower, meaning it can't be a
-            // peak, so we skip it. This is why there are two separate
-            // if-clauses for this block.
-            ++index;
+            // The next sample cannot be a peak, but during searchback the
+            // next pass still needs to check this sample at reduced thresholds.
+            if (!in_searchback)
+                ++index;
         }
 
         // Calculating the RR interval and comparing slopes only makes
