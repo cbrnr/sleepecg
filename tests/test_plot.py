@@ -72,3 +72,11 @@ def test_plot_hypnogram(annotated, probabilities, show_bpm):
     )
     assert ax.ndim == 1
     assert len(ax) == 1 + annotated + probabilities + show_bpm
+
+
+def test_plot_hypnogram_undefined_most_probable():
+    """UNDEFINED is never plotted as predicted, even if it is the most probable."""
+    stages_pred = np.array([[0.7, 0.1, 0.2], [0.1, 0.6, 0.3]])
+    _, ax = plot_hypnogram(_record(False), stages_pred, "wake-sleep")
+    (line,) = ax[0].get_lines()
+    assert np.array_equal(line.get_ydata(), [2, 1])

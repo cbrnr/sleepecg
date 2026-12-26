@@ -19,7 +19,7 @@ from sleepecg._numpy_gru import _NumpyGRUClassifier
 from sleepecg.config import get_config_value
 from sleepecg.feature_extraction import extract_features
 from sleepecg.io.sleep_readers import SleepRecord, SleepStage
-from sleepecg.utils import _STAGE_NAMES, _merge_sleep_stages
+from sleepecg.utils import _STAGE_NAMES, _merge_sleep_stages, _predicted_stages
 
 if TYPE_CHECKING:
     from sleepecg.models import GRUClassifier
@@ -39,11 +39,6 @@ def _pad_sequences(
     for i, array in enumerate(arrays):
         padded[i, max_len - len(array) :] = array
     return padded
-
-
-def _predicted_stages(stages_proba: np.ndarray) -> np.ndarray:
-    """Return the most probable defined stage (never `SleepStage.UNDEFINED`)."""
-    return stages_proba[..., 1:].argmax(-1) + 1
 
 
 def prepare_data(
