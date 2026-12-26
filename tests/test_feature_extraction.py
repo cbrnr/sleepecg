@@ -285,6 +285,19 @@ def test_frequency_features_single_bin_band():
     assert np.allclose(vlf, 0.05**2 / 2 * 4 / 6, rtol=0.01)
 
 
+@pytest.mark.parametrize(("offset", "keep"), [(0.25, True), (0.5, True), (0.75, False)])
+def test_frequency_features_at_nan_limit(offset, keep):
+    """Keep windows with at most 5% missing samples, including exactly 5%."""
+    # At 4 Hz, the first RR interval ends after 5, 6, or 7 of the 120 samples.
+    heartbeat_times = np.arange(31) + offset
+    heartbeat_times[2::4] += 0.125
+    record = SleepRecord(heartbeat_times=heartbeat_times)
+    features, _, _ = extract_features(
+        [record], feature_selection=["total_power"], max_nans=0.05
+    )
+    assert np.isfinite(features[0][0, 0]) == keep
+
+
 @pytest.mark.parametrize("gap", [(1079, 1080), (500, 580)])
 def test_frequency_features_windows_with_nans(gap):
     """Windows with NaNs have about the same band powers as complete windows.
