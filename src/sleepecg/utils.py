@@ -165,6 +165,11 @@ def _merge_sleep_stages(stages: list[np.ndarray], stages_mode: str) -> list[np.n
     return new_stages
 
 
+def _predicted_stages(stages_proba: np.ndarray) -> np.ndarray:
+    """Return the most probable defined stage (never `SleepStage.UNDEFINED`)."""
+    return stages_proba[..., 1:].argmax(-1) + 1
+
+
 def get_toy_ecg() -> tuple[np.ndarray, int]:
     """Load a 5 minute long electrocardigram sampled at 360 Hz.
 

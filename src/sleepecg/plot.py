@@ -16,7 +16,13 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 from sleepecg.io.sleep_readers import SleepRecord, SleepStage
-from sleepecg.utils import _STAGE_INTS, _STAGE_NAMES, _merge_sleep_stages, _time_to_sec
+from sleepecg.utils import (
+    _STAGE_INTS,
+    _STAGE_NAMES,
+    _merge_sleep_stages,
+    _predicted_stages,
+    _time_to_sec,
+)
 
 
 def plot_ecg(
@@ -149,8 +155,7 @@ def plot_hypnogram(
     if stages_pred.ndim == 2:
         num_subplots += 1
         stages_pred_probs = stages_pred
-        # like in `stage()`, UNDEFINED is never predicted
-        stages_pred = stages_pred_probs[:, 1:].argmax(1) + 1
+        stages_pred = _predicted_stages(stages_pred_probs)
     if record.sleep_stages is not None:
         num_subplots += 1
     if show_bpm:
