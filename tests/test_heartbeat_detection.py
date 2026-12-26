@@ -81,6 +81,26 @@ def test_flat_data(y_true):
         detect_heartbeats([], fs)
 
 
+@pytest.mark.parametrize("backend", ["c", "numba", "python"])
+@pytest.mark.parametrize("scale", [0.5, 1.0])
+def test_detection_resumes_after_gap(backend, scale):
+    """Recover weak peaks via searchback and strong ones via regular detection."""
+    if backend == "numba":
+        pytest.importorskip("numba")
+
+    # One pulse per second, with the fifth pulse missing.
+    fs = 200
+    t = np.arange(fs) / fs - 0.5
+    pulse = np.cos(2 * np.pi * 10 * t) * np.exp(-0.5 * (t / 0.06) ** 2)
+    signal = np.tile(pulse, 10)
+    signal[4 * fs : 5 * fs] = 0
+    signal[5 * fs :] *= scale
+
+    beats = detect_heartbeats(signal, fs, backend=backend)
+
+    np.testing.assert_array_equal(beats // fs, [0, 1, 2, 3, 5, 6, 7, 8, 9])
+
+
 def test_unsuccessful_searchback_scans_incrementally():
     """Do not rescan an unusable interval after a failed searchback."""
     from sleepecg.heartbeats import _thresholding_py
