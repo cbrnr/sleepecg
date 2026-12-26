@@ -353,7 +353,7 @@ static PyObject *_thresholding(PyObject *self,
         const int in_searchback =
             (num_peaks_found > 1 && index - previous_peak_index > RR_missed_limit && do_searchback) ||
             (num_peaks_found == 0 && index > fs) ||                           // (1)
-            (num_peaks_found == 1 && index - previous_peak_index > 1.5 * fs); // (2)
+            (num_peaks_found == 1 && index - previous_peak_index > 1.5 * fs && do_searchback); // (2)
         if (in_searchback)
         {
             for (int i = 1; i < 16; ++i)

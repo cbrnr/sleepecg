@@ -10,6 +10,7 @@
 - Fix `extract_features` discarding frequency domain features for windows with exactly the allowed fraction of missing samples ([#414](https://github.com/cbrnr/sleepecg/pull/414) by [Aidan Meier](https://github.com/ajmeier2))
 - Fix `detect_heartbeats` missing peaks above both detection thresholds after an unsuccessful searchback ([#415](https://github.com/cbrnr/sleepecg/pull/415) by [Aidan Meier](https://github.com/ajmeier2))
 - Fix the PhysioNet readers downloading metadata and trying to read unavailable records with `offline=True` ([#416](https://github.com/cbrnr/sleepecg/pull/416) by [Aidan Meier](https://github.com/ajmeier2))
+- Fix `detect_heartbeats` getting stuck if searchback finds a T wave after the first heartbeat ([#417](https://github.com/cbrnr/sleepecg/pull/417) by [Clemens Brunner](https://github.com/cbrnr))
 
 ## [1.0.0] - 2026-12-11
 ### Added
