@@ -7,11 +7,19 @@
 import io
 from hashlib import sha256
 
+import numpy as np
 import pytest
 import requests
 
-from sleepecg import list_physionet_records, set_config
-from sleepecg.io.physionet import _list_physionet
+from sleepecg import (
+    list_physionet_records,
+    read_capslpdb,
+    read_ltdb,
+    read_mitdb,
+    read_slpdb,
+    set_config,
+)
+from sleepecg.io.physionet import _list_physionet, _WfdbAnnotations, _WfdbRecord
 
 
 @pytest.mark.parametrize(
@@ -75,3 +83,37 @@ def test_list_physionet_expands_user_directory(monkeypatch, tmp_path):
     )
 
     assert records == ["n1.edf", "n2.edf"]
+
+
+@pytest.mark.parametrize("reader", [read_mitdb, read_ltdb, read_slpdb, read_capslpdb])
+def test_offline_empty_directory(reader, tmp_path, no_download):
+    """Offline readers need neither downloads nor a local PhysioNet index."""
+    assert list(reader(offline=True, data_dir=tmp_path)) == []
+
+
+@pytest.mark.parametrize(
+    ("reader", "db_slug"), [(read_mitdb, "mitdb"), (read_ltdb, "ltdb")]
+)
+def test_offline_mitbih_subset(reader, db_slug, tmp_path, monkeypatch, no_download):
+    """Read matching local records even when the index lists unavailable ones."""
+    db_dir = tmp_path / db_slug
+    db_dir.mkdir()
+    (db_dir / "RECORDS").write_text("100\n101\n102\n103\n200\n")
+    (db_dir / "SHA256SUMS.txt").write_text("checksum  RECORDS\n")
+    for record_id in ("103", "102", "101", "200"):
+        for suffix in (".hea", ".dat", ".atr"):
+            (db_dir / f"{record_id}{suffix}").touch()
+    (db_dir / "102.atr").unlink()
+
+    module = "sleepecg.io.ecg_readers"
+    monkeypatch.setattr(
+        f"{module}._read_wfdb_annotations",
+        lambda path, ext: _WfdbAnnotations(np.array([1]), ["N"], [""]),
+    )
+    monkeypatch.setattr(
+        f"{module}._read_wfdb_record",
+        lambda path: _WfdbRecord(np.zeros((2, 1)), ["ECG"], 100, None, ()),
+    )
+
+    records = reader("10?", offline=True, data_dir=tmp_path)
+    assert [record.id for record in records] == ["101", "103"]

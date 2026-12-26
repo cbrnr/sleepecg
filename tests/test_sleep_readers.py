@@ -648,7 +648,7 @@ def test_parse_nsrr_xml_unknown_stage(tmp_path):
     ]
 
 
-def test_read_slpdb_unusual_annotations(monkeypatch, capsys):
+def test_read_slpdb_unusual_annotations(monkeypatch, capsys, tmp_path, no_download):
     """Empty aux notes are ignored and records without stages are skipped."""
     ecg, fs = get_toy_ecg()
     annotations = {
@@ -662,7 +662,11 @@ def test_read_slpdb_unusual_annotations(monkeypatch, capsys):
         "rec2": _WfdbAnnotations(sample=np.array([10]), symbol=['"'], aux_note=["H"]),
     }
     module = "sleepecg.io.sleep_readers"
-    monkeypatch.setattr(f"{module}._list_physionet", lambda **kwargs: ["rec1", "rec2"])
+    db_dir = tmp_path / "slpdb"
+    db_dir.mkdir()
+    for record_id in annotations:
+        for suffix in (".hea", ".dat", ".st"):
+            (db_dir / f"{record_id}{suffix}").touch()
     monkeypatch.setattr(
         f"{module}._read_wfdb_record",
         lambda record_file: _WfdbRecord(
@@ -678,7 +682,7 @@ def test_read_slpdb_unusual_annotations(monkeypatch, capsys):
         lambda record_file, extension: annotations[Path(record_file).name],
     )
 
-    records = list(read_slpdb(offline=True))
+    records = list(read_slpdb(offline=True, data_dir=tmp_path))
 
     assert [rec.id for rec in records] == ["rec1"]
     assert records[0].sleep_stages.tolist() == [

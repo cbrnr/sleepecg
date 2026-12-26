@@ -32,6 +32,7 @@ from sleepecg.io.nsrr import (
     download_nsrr,
 )
 from sleepecg.io.physionet import (
+    _list_local_records,
     _list_physionet,
     _read_wfdb_annotations,
     _read_wfdb_record,
@@ -704,8 +705,8 @@ def read_slpdb(
     records_pattern : str, optional
          Glob-like pattern to select record IDs, by default `'*'`.
     offline : bool, optional
-        If `True`, search for local files only instead of downloading from PhysioNet, by
-        default `False`.
+        If `True`, use only local files and skip records missing a required file.
+        By default `False`.
     data_dir : str | pathlib.Path, optional
         Directory where all datasets are stored. If `None` (default), the value will be
         taken from the configuration.
@@ -733,17 +734,19 @@ def read_slpdb(
     data_dir = Path(data_dir).expanduser()
     db_dir = data_dir / DB_SLUG
 
-    requested_records = _list_physionet(
-        data_dir=data_dir,
-        db_slug=DB_SLUG,
-        pattern=records_pattern,
-    )
-
-    if not offline:
+    extensions = [".hea", ".dat", ".st"]
+    if offline:
+        requested_records = _list_local_records(db_dir, records_pattern, extensions)
+    else:
+        requested_records = _list_physionet(
+            data_dir=data_dir,
+            db_slug=DB_SLUG,
+            pattern=records_pattern,
+        )
         download_physionet(
             db_slug=DB_SLUG,
             requested_records=requested_records,
-            extensions=[".hea", ".dat", ".st"],
+            extensions=extensions,
             data_dir=data_dir,
         )
 

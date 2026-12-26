@@ -95,6 +95,20 @@ def _read_wfdb_annotations(record_file: str, annotator: str) -> _WfdbAnnotations
     )
 
 
+def _list_local_records(
+    directory: Path, pattern: str, extensions: list[str]
+) -> list[str]:
+    """List matching record IDs with all required files on disk."""
+    first, *others = extensions
+    return sorted(
+        path.stem
+        for path in directory.glob(f"*{first}")
+        if fnmatch.fnmatch(path.stem, pattern)
+        and path.is_file()
+        and all(path.with_suffix(ext).is_file() for ext in others)
+    )
+
+
 def _list_physionet(
     data_dir: str | Path,
     db_slug: str,
@@ -137,13 +151,28 @@ def _list_physionet(
 
 
 def _list_capslpdb_records(
-    data_dir: Path, pattern: str, *, warn_on_skip: bool = False
+    data_dir: Path,
+    pattern: str,
+    *,
+    warn_on_skip: bool = False,
+    offline: bool = False,
+    heartbeats_source: str = "ecg",
 ) -> list[str]:
     """Return CAP IDs with an ECG, optionally warning when skipping n16."""
-    files = _list_physionet(
-        data_dir=data_dir, db_slug="capslpdb", pattern=f"{pattern}.edf"
-    )
-    records = [Path(name).stem for name in files]
+    db_dir = data_dir / "capslpdb"
+    if not offline:
+        files = _list_physionet(
+            data_dir=data_dir, db_slug="capslpdb", pattern=f"{pattern}.edf"
+        )
+        records = [Path(name).stem for name in files]
+    elif heartbeats_source == "cached":
+        # The EDF may have been removed after caching the heartbeats.
+        cached = _list_local_records(
+            db_dir / "preprocessed/heartbeats", pattern, [".npy", ".json"]
+        )
+        records = [name for name in cached if (db_dir / f"{name}.txt").is_file()]
+    else:
+        records = _list_local_records(db_dir, pattern, [".edf", ".txt"])
     if "n16" in records:
         if warn_on_skip:
             warnings.warn(
