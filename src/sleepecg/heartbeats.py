@@ -15,7 +15,7 @@ import scipy.stats
 
 # version of the detection algorithm, stored with cached heartbeats; increment whenever
 # a change to `detect_heartbeats` changes its output
-_DETECTOR_VERSION = 2
+_DETECTOR_VERSION = 3
 
 _all_backends = ("c", "numba", "python")
 _available_backends = list(_all_backends)
@@ -496,7 +496,11 @@ def _thresholding_py(
                 and do_searchback
             )
             or (num_peaks_found == 0 and index > fs)  # (1)
-            or (num_peaks_found == 1 and index - previous_peak_index > 1.5 * fs)  # (2)
+            or (
+                num_peaks_found == 1
+                and index - previous_peak_index > 1.5 * fs
+                and do_searchback
+            )  # (2)
         )
         if in_searchback:
             for i in range(1, 16):
