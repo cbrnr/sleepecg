@@ -165,7 +165,10 @@ def _nanpsd(
     Pxx = np.full((x.shape[0], len(f)), np.nan)
 
     valid = ~np.isnan(x)
-    nan_fraction = 1 - np.mean(valid, axis=1)
+    # Count missing samples before dividing. For example, 1 - 114 / 120
+    # rounds to slightly more than the allowed fraction of 0.05.
+    n_valid = np.sum(valid, axis=1)
+    nan_fraction = (nfft - n_valid) / nfft
 
     # rows without any NaNs
     full_rows_mask = nan_fraction == 0
@@ -173,7 +176,7 @@ def _nanpsd(
         Pxx[full_rows_mask] = periodogram(x[full_rows_mask], fs=fs, window="hann")[1]
 
     # remaining rows with at most max_nans NaNs
-    partial_rows_mask = (nan_fraction <= max_nans) & ~full_rows_mask & valid.any(axis=1)
+    partial_rows_mask = (nan_fraction <= max_nans) & ~full_rows_mask & (n_valid > 0)
     for i in np.flatnonzero(partial_rows_mask):
         valid_idx = np.flatnonzero(valid[i])
         segment_idx = np.arange(valid_idx[0], valid_idx[-1] + 1)
