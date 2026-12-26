@@ -88,7 +88,10 @@ def test_list_physionet_expands_user_directory(monkeypatch, tmp_path):
 @pytest.mark.parametrize("reader", [read_mitdb, read_ltdb, read_slpdb, read_capslpdb])
 def test_offline_empty_directory(reader, tmp_path, no_download):
     """Offline readers need neither downloads nor a local PhysioNet index."""
-    assert list(reader(offline=True, data_dir=tmp_path)) == []
+    with pytest.warns(RuntimeWarning, match="No complete record") as caught:
+        assert list(reader(offline=True, data_dir=tmp_path)) == []
+    # the warning points to the caller, not to SleepECG internals
+    assert caught[0].filename == __file__
 
 
 @pytest.mark.parametrize(

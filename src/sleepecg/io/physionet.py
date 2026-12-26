@@ -109,6 +109,18 @@ def _list_local_records(
     )
 
 
+def _warn_if_no_local_records(
+    records: list[str], directory: Path, pattern: str, *, stacklevel: int
+) -> None:
+    """Warn if an offline reader found no record, e.g. because of a wrong directory."""
+    if not records:
+        warnings.warn(
+            f"No complete record matching {pattern!r} found in {directory}.",
+            RuntimeWarning,
+            stacklevel=stacklevel,
+        )
+
+
 def _list_physionet(
     data_dir: str | Path,
     db_slug: str,
@@ -173,6 +185,8 @@ def _list_capslpdb_records(
         records = [name for name in cached if (db_dir / f"{name}.txt").is_file()]
     else:
         records = _list_local_records(db_dir, pattern, [".edf", ".txt"])
+    if offline:
+        _warn_if_no_local_records(records, db_dir, pattern, stacklevel=4)
     if "n16" in records:
         if warn_on_skip:
             warnings.warn(

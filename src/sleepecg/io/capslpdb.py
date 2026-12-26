@@ -220,8 +220,9 @@ def read_capslpdb(
         `'cached'`, read previously cached heartbeat times (with a warning if they were
         detected with an older version of `sleepecg.detect_heartbeats()`).
     offline : bool, optional
-        If `True`, use only local files and skip records missing a required file.
-        By default `False`.
+        If `True`, use only local files and skip records missing a required file. A
+        warning is issued if no record matching `records_pattern` is complete. By
+        default `False`.
     keep_edfs : bool, optional
         If `False`, remove EDF files downloaded for heartbeat detection after
         processing, by default `False`.

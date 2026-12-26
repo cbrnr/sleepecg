@@ -25,6 +25,7 @@ from sleepecg.io.physionet import (
     _list_physionet,
     _read_wfdb_annotations,
     _read_wfdb_record,
+    _warn_if_no_local_records,
     download_physionet,
 )
 from sleepecg.io.utils import _download_file
@@ -129,8 +130,9 @@ def read_ltdb(
     records_pattern : str, optional
         Glob-like pattern to select record IDs, by default `'*'`.
     offline : bool, optional
-        If `True`, use only local files and skip records missing a required file.
-        By default `False`.
+        If `True`, use only local files and skip records missing a required file. A
+        warning is issued if no record matching `records_pattern` is complete. By
+        default `False`.
     data_dir : str | pathlib.Path, optional
         Directory where all datasets are stored. If `None` (default), the value will be
         taken from the configuration.
@@ -159,8 +161,9 @@ def read_mitdb(
     records_pattern : str, optional
         Glob-like pattern to select record IDs, by default `'*'`.
     offline : bool, optional
-        If `True`, use only local files and skip records missing a required file.
-        By default `False`.
+        If `True`, use only local files and skip records missing a required file. A
+        warning is issued if no record matching `records_pattern` is complete. By
+        default `False`.
     data_dir : str | pathlib.Path, optional
         Directory where all datasets are stored. If `None` (default), the value will be
         taken from the configuration.
@@ -211,6 +214,9 @@ def _read_mitbih(
     if offline:
         requested_records = _list_local_records(
             data_dir / db_slug, records_pattern, extensions
+        )
+        _warn_if_no_local_records(
+            requested_records, data_dir / db_slug, records_pattern, stacklevel=4
         )
     else:
         requested_records = _list_physionet(data_dir, db_slug, pattern=records_pattern)
