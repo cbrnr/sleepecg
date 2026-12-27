@@ -147,16 +147,19 @@ def plot_hypnogram(
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
 
-    if record.sleep_stage_duration is None:
-        raise ValueError(f"sleep_stage_duration not available for record {record.id}")
-
     stages_pred_probs = None
     num_subplots = 1
     if stages_pred.ndim == 2:
         num_subplots += 1
         stages_pred_probs = stages_pred
         stages_pred = _predicted_stages(stages_pred_probs)
-    if record.sleep_stages is not None:
+    stages_true = record.sleep_stages
+    if stages_true is not None:
+        annotation_duration = record.sleep_stage_duration
+        if annotation_duration is None:
+            raise ValueError(
+                f"sleep_stage_duration not available for record {record.id}"
+            )
         num_subplots += 1
     if show_bpm:
         num_subplots += 1
@@ -197,11 +200,8 @@ def plot_hypnogram(
         row += 1
 
     # annotated stages
-    if record.sleep_stages is not None:
-        stages_true = record.sleep_stages
-        t_stages_true = (
-            np.arange(len(stages_true)) * record.sleep_stage_duration + start_time
-        )
+    if stages_true is not None:
+        t_stages_true = np.arange(len(stages_true)) * annotation_duration + start_time
         t_stages_true = t_stages_true.astype("datetime64[s]")
         if merge_annotations:
             stages_true = _merge_sleep_stages([stages_true], stages_mode)[0]
