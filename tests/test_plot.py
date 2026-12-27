@@ -74,6 +74,24 @@ def test_plot_hypnogram(annotated, probabilities, show_bpm):
     assert len(ax) == 1 + annotated + probabilities + show_bpm
 
 
+def test_plot_hypnogram_predictions_only():
+    """Predictions have their own duration even when the record has no annotations."""
+    _, ax = plot_hypnogram(
+        SleepRecord(), np.array([2, 1, 1]), "wake-sleep", stages_pred_duration=15
+    )
+    (line,) = ax[0].get_lines()
+    np.testing.assert_array_equal(
+        line.get_xdata(), np.array([0, 15, 30], dtype="datetime64[s]")
+    )
+
+
+def test_plot_hypnogram_requires_duration_for_annotations():
+    """Annotated stages still need a duration."""
+    record = SleepRecord(sleep_stages=np.array([5, 2]))
+    with pytest.raises(ValueError, match="sleep_stage_duration"):
+        plot_hypnogram(record, np.array([2, 1]), "wake-sleep")
+
+
 def test_plot_hypnogram_undefined_most_probable():
     """UNDEFINED is never plotted as predicted, even if it is the most probable."""
     stages_pred = np.array([[0.7, 0.1, 0.2], [0.1, 0.6, 0.3]])
